@@ -38,12 +38,13 @@ for await(const line of createInterface({input:process.stdin})){
  if(q.op==='begin'){authorized=true;r={channel:q.channel,state:'authorized'}}
  else if(q.op==='status'){r={channel:q.channel,state:authorized?'authorized':'not_authorized'}}
  else if(q.op==='logout'){authorized=false;r={state:'not_authorized'}}
- else if(q.op==='tools'&&authorized){r={tools:[{name:'mock_generate',inputSchema:{type:'object'}}]}}
- else if(q.op==='call'&&authorized&&q.allow_credits===true){r={channel:q.channel,result:{content:[{type:'text',text:'mock upstream result'}]}}}
+ else if(q.op==='tools'&&authorized){r={tools:[{name:'mock_generate',locally_approved:true,inputSchema:{type:'object',properties:{prompt:{type:'string'}},required:['prompt']}}]}}
+ else if(q.op==='call'&&authorized&&q.allow_credits===true){r={channel:q.channel,result:{content:[{type:'text',text:'mock upstream result'},{type:'image',mimeType:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII='},{type:'audio',mimeType:'audio/wav',data:'UklGRjAwMDBXQVZFMDAwMA=='}]}}}
  else{process.stdout.write(JSON.stringify({id:q.id,ok:false,error:'Not authorized'})+'\\n');continue}
  process.stdout.write(JSON.stringify({id:q.id,ok:true,result:r})+'\\n');
 }""")
     if shutil.which("node"):env["OMNI_OAUTH_BRIDGE"]=str(bridge)
+    env["OMNI_MEDIA_MAP"]=json.dumps({"recraft.mcp":{"image":{"tool":"mock_generate","fields":{"prompt":"prompt"}}}})
     p=subprocess.Popen([binary,"serve"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):
@@ -77,6 +78,18 @@ for await(const line of createInterface({input:process.stdin})){
             args=dict(channel,tool="mock_generate",arguments={},allow_credits=True)
             called=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"channel_call","arguments":args}}))
             assert called["result"]["content"][0]["text"]=="mock upstream result"
+            assets=called["result"]["structuredContent"]["assets"]
+            assert len(assets)==2
+            assert req("/v1/assets/"+assets[0]["id"]).startswith(b"\x89PNG")
+            audio=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"asset_read","arguments":{"id":assets[1]["id"]}}}))
+            assert audio["result"]["content"][0]["type"]=="audio"
+            request={"type":"image","channel":"recraft.mcp","prompt":"mock mapped image","billing_mode":"account_credits","allow_credits":True}
+            mapped=json.loads(req("/v1/media/generations","POST",request))
+            assert len(mapped["assets"])==2 and "data" not in mapped["result"]["content"][1]
+            try: req("/v1/media/generations","POST",dict(request,allow_credits=False)); raise AssertionError("Credit opt-in bypassed")
+            except urllib.error.HTTPError as e: assert e.code==400
+            try: req("/v1/media/generations","POST",dict(request,aspect_ratio="16:9")); raise AssertionError("Unsupported field silently accepted")
+            except urllib.error.HTTPError as e: assert e.code==400
             assert json.loads(req("/v1/channels/auth/logout","POST",channel))["state"]=="not_authorized"
         assert json.loads(req("/v1/auth/status"))["billing_mode"]=="subscription"
         assert json.loads(req("/v1/quota"))["rateLimits"]["primary"]["usedPercent"]==25

@@ -6,13 +6,16 @@ All OMNI orchestration, user interface and credential handling run on the local
 machine. Only the provider's official HTTPS endpoints receive OAuth and tool
 requests. No OMNI-hosted service is involved.
 
-## Local setup (from source)
+## Local setup
 
-1. Obtain a trusted OMNI binary, or build with Cargo.
-2. On the same device, install Node.js 20+ and install the locked optional OAuth
-   bridge dependencies: `cd packages/oauth-bridge && npm ci --ignore-scripts`.
-3. Set `OMNI_OAUTH_BRIDGE` to the absolute path of `packages/oauth-bridge/bridge.mjs`.
-   Do not use an untrusted script or put provider credentials in this environment.
+1. Install a verified OMNI npm tarball with Node.js 20+ (npm or Bun). It contains
+   the OAuth bridge and its locked bundled dependencies. No install script or
+   additional dependency download is necessary.
+2. For a standalone native executable built from source, optionally install the
+   bridge with `cd packages/oauth-bridge && npm ci --ignore-scripts`.
+3. Only for standalone native/source use, set `OMNI_OAUTH_BRIDGE` to the absolute
+   bridge script path. Do not use an untrusted script or put provider credentials
+   in the environment. The packaged CLI locates its bundled script automatically.
 4. Generate a fresh random local access token (32+ characters) and set
    `OMNI_LOCAL_TOKEN` in your terminal without committing or sharing it.
 5. Run `omni serve`. Open http://127.0.0.1:18360/ui and enter only that local token.
@@ -45,12 +48,33 @@ JSON-response Streamable HTTP subset (POST, no SSE or session ID). The existing
 jobs with the REST server. Codex CLI login remains handled by its official client.
 
 MCP tools: provider_list, provider_status, provider_quota, image_generate,
-asset_read, channel_tools, channel_call, job_submit, job_status, job_cancel.
+asset_read, channel_tools, channel_call, media_generate, job_submit, job_status, job_cancel.
 Authentication is performed from the local Web console, not via agent tool calls.
-The channel_call tool forwards standard MCP content from the selected approved
-provider. Structured results and resource links may be provider-specific;
-external assets are not automatically fetched. Unified per-provider image/video
-parameter mappings and asset materialization are not implemented yet.
+The channel_call tool forwards provider text and resource links and materializes
+supported inline media to local assets. Provider-specific structured results
+are untrusted metadata; external links are not automatically fetched. Image and
+audio assets up to 4 MiB can be returned as standard MCP content via asset_read;
+other assets use local paths or authenticated REST. Header signatures are checked,
+but the media is not fully decoded or sanitized. The bridge response limit
+remains 8 MiB.
+
+## Unified media request
+
+POST /v1/media/generations or MCP media_generate accepts type (image, video,
+audio, music), prompt, channel, billing_mode and optional generation parameters.
+Only the Codex image path is built in. Other channels require an operator-authored
+mapping in OMNI_MEDIA_MAP, with exact tool and argument names obtained from
+live tool discovery. Example shape (illustrative, not a real provider tool):
+```json
+{"recraft.mcp":{"image":{"tool":"YOUR_DISCOVERED_TOOL","fields":{"prompt":"YOUR_PROMPT_FIELD","aspect_ratio":"YOUR_RATIO_FIELD"}}}}
+```
+Mappings can include fixed arguments. The tool must also be in the separate
+OMNI_OAUTH_ALLOWED_TOOLS allowlist. At runtime the tool is rediscovered and
+argument names/required fields are checked against its schema. Unknown mapped
+parameters fail rather than being ignored. Calls require billing_mode
+account_credits and allow_credits true. Auto currently selects Codex only for
+subscription image requests; there is no implicit metered or paid fallback.
+A mapping is not proof of actual account entitlement or tool correctness.
 
 ## REST
 
@@ -59,7 +83,7 @@ parameter mappings and asset materialization are not implemented yet.
 - POST /v1/channels/auth/begin, /status, /logout: {channel}
 - POST /v1/channels/tools: {channel}
 - POST /v1/channels/call: {channel,tool,arguments,allow_credits}
-- POST /v1/jobs: {kind:"image" or "channel_tool",request:{...}}
+- POST /v1/jobs: {kind:"image", "media" or "channel_tool",request:{...}}
 - GET /v1/jobs and GET /v1/jobs/{id}; DELETE /v1/jobs/{id} cancels queued work only.
 - POST /mcp: local authenticated MCP
 
@@ -70,5 +94,4 @@ credentials are memory-only inside a child process, isolated per channel.
 Logout forgets local state, not necessarily the upstream grant; use the vendor's
 account settings to revoke authorization. Multi-account persistent encrypted
 storage, provider-specific quotas/quotes and live generation tests remain pending.
-The optional bridge is currently installed from source, not bundled in the npm
-native CLI tarball.
+The bridge is bundled in the alpha.4 npm CLI tarball; raw native binaries can still run without Node. OAuth sessions remain in memory only.

@@ -18,7 +18,7 @@ impl Jobs {
     }
     pub fn submit(&self,app:App,args:Value)->Result<Value,String>{
         let kind=args["kind"].as_str().unwrap_or("image");
-        if !["image","channel_tool"].contains(&kind){return Err("Unsupported job kind".into())}
+        if !["image","media","channel_tool"].contains(&kind){return Err("Unsupported job kind".into())}
         let kind=kind.to_owned();
         let params=args["request"].clone();
         if !params.is_object()||params.to_string().len()>128*1024{return Err("Invalid or oversized job request".into())}
@@ -42,11 +42,11 @@ impl Jobs {
                 if v["status"]!="queued"{return}
                 v["status"]=json!("running");
             }
-            let r=if kind=="image"{image(&app,params).await}else{bridge_call(&app,params).await};
+            let r=match kind.as_str(){"image"=>image(&app,params).await,"media"=>crate::route::generate(&app,params).await,_=>bridge_call(&app,params).await};
             let mut e=jobs.entries.lock().unwrap();
             if let Some(v)=e.iter_mut().find(|v|v["id"]==id){
                 match r {
-                    Ok(data)=>{v["status"]=json!("completed");v["result"]=data;}
+                    Ok(data)=>{v["status"]=json!(if data["result"]["isError"]==true{"failed"}else{"completed"});v["result"]=data;}
                     Err(error)=>{
                         // A transport/generation failure may have charged credits; never silently resubmit.
                         v["status"]=json!(if error.contains("unknown")||error.contains("timed out")||error.contains("no automatic retry"){"unknown_submission"}else{"failed"});

@@ -103,7 +103,10 @@ jobs:
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             tar -xzf "/tmp/omni-pack/$target.tar.gz" -C packages/npm/native
           done
+          cp packages/oauth-bridge/bridge.mjs packages/npm/bridge.mjs
           cd packages/npm
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm sbom --sbom-format=cyclonedx > bridge-dependencies.cdx.json
           node omni.cjs --version
           npm pack
           cp ./*.tgz /tmp/omni-pack/
@@ -117,6 +120,7 @@ jobs:
           npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp" packages/npm/*.tgz
           "$tmp/node_modules/.bin/omni" --version
           python3 tests/smoke.py "$tmp/node_modules/@omni-runtime/cli/native/linux-x64/omni"
+          python3 tests/package_bridge.py "$tmp/node_modules/.bin/omni"
       - name: Attest npm package provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
@@ -136,5 +140,6 @@ jobs:
           printf '{"name":"omni-bun-smoke","private":true,"version":"0.0.0"}' > package.json
           bun add --ignore-scripts "$archive"
           ./node_modules/.bin/omni --version
+          python3 "$GITHUB_WORKSPACE/tests/package_bridge.py" "$tmp/node_modules/.bin/omni"
       - name: npm publish dry run only
         run: npm publish packages/npm/*.tgz --dry-run --access public --tag next

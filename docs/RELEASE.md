@@ -19,7 +19,7 @@ The proposed package is @omni-runtime/cli; scope ownership is not established. T
 
 ## Remaining scope
 
-Grok's official CLI supports interactive and device login plus media tools, but a subscription-only billing check has not been verified. Do not enable it until this is tested. OpenAI image generation remains an experimental bridge; the Sign in with ChatGPT preview does not expose image generation. No video/audio/3D adapters, Android binary, MCP HTTP transport or cross-platform byte-identical reproducibility are claimed yet.
+Grok's official CLI supports interactive and device login plus media tools, but a subscription-only billing check has not been verified. Do not enable it until this is tested. OpenAI image generation remains an experimental bridge; the Sign in with ChatGPT preview does not expose image generation. No verified provider-specific video/audio/3D adapters, Android binary or cross-platform byte-identical reproducibility are claimed yet. Local stateless HTTP MCP, bundled OAuth bridge and generic mapped media requests are experimental.
 
 Upstream references:
 - https://github.com/openai/codex

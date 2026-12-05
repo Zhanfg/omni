@@ -44,6 +44,7 @@ jobs:
           npm install --offline --ignore-scripts --no-audit --no-fund --prefix /tmp/omni-test /tmp/omni-release/*.tgz
           /tmp/omni-test/node_modules/.bin/omni --version
           python3 tests/smoke.py /tmp/omni-test/node_modules/@omni-runtime/cli/native/linux-x64/omni
+          python3 tests/package_bridge.py /tmp/omni-test/node_modules/.bin/omni
           npm publish /tmp/omni-release/*.tgz --dry-run --access public --tag next
       - name: Publish via OIDC
         if: ${{ inputs.publish }}

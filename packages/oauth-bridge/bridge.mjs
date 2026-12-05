@@ -55,7 +55,7 @@ export class SessionAuth {
     if(scope==='all'||scope==='discovery')this.#discovery=undefined;
   }
 }
-function clientFor(){return new Client({name:'omni-local',version:'0.1.0-alpha.3'},{logger:quiet})}
+function clientFor(){return new Client({name:'omni-local',version:'0.1.0-alpha.4'},{logger:quiet})}
 function transportFor(id,auth){
   return new StreamableHTTPClientTransport(new URL(requireChannel(id).url),{
     authProvider:auth,redirectPolicy:'same-origin',fetch:(input,init)=>{trustedUrl(id,input);return fetch(input,{...init,redirect:'error'})}

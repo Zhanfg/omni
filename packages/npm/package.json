@@ -1,6 +1,6 @@
 {
   "name": "@omni-runtime/cli",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "Local multimodal REST runtime and MCP adapter",
   "bin": {
     "omni": "omni.cjs"
@@ -9,10 +9,12 @@
     "omni.cjs",
     "native",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "bridge.mjs",
+    "bridge-dependencies.cdx.json"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "repository": {
     "type": "git",
@@ -22,5 +24,11 @@
     "access": "public",
     "provenance": true
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  },
+  "bundleDependencies": [
+    "@modelcontextprotocol/client"
+  ]
 }
