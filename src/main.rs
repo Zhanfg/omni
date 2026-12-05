@@ -7,7 +7,9 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct App { token: Arc<String>, dir: PathBuf, gate: Arc<tokio::sync::Semaphore> }
 fn err(code: StatusCode, s: impl Into<String>) -> Response { (code, Json(json!({"error":s.into()}))).into_response() }
-fn providers() -> Value { json!({"providers":[{"id":"openai","adapter":"codex-app-server","capabilities":["image.generate"],"verification":"experimental"},{"id":"grok","capabilities":[],"status":"not_implemented"}]}) }
+fn providers() -> Value {
+    serde_json::from_str(include_str!("../providers/catalog.json")).expect("valid compiled provider catalog")
+}
 fn home() -> Result<PathBuf,String> {
     let p = std::env::var_os("OMNI_HOME").map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|p|PathBuf::from(p).join(".omni")))

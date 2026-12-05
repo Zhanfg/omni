@@ -37,3 +37,6 @@ No user credentials belong on the build VPS or in CI. Provider output is not log
 Apache-2.0. Source, tests and CI are public. Published binaries are accompanied by SHA-256 checksums; release builds remain experimental until real-account verification. See [SECURITY.md](SECURITY.md). Never commit credentials, generated private media or local configuration.
 
 MCP also exposes `asset_read` for images up to 4 MiB, using standard MCP image content. Larger images remain on disk. CI resolves one Cargo lock for all targets and publishes it, target-specific CycloneDX dependency SBOMs and signed GitHub build attestations. Verify extracted executables with `gh attestation verify ./omni -R Zhanfg/omni`. Cargo.lock and the Rust toolchain version are committed; byte-for-byte reproducibility across independent builds is not yet verified.
+
+## Channel-first roadmap
+See [channel architecture](docs/CHANNELS.md) and the [provider/channel catalog](providers/catalog.json). Catalog entries are discovery metadata, not active integrations. Only the experimental OpenAI Codex adapter is implemented today.

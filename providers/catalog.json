@@ -1,0 +1,652 @@
+{
+  "schema_version": 1,
+  "notice": "Catalog describes candidate channels, not enabled adapters. Only openai.codex-app-server is currently implemented, experimentally; no live account validation. Official upstream MCP endpoints are optional direct provider connections, not hosted OMNI. Manual channels do not automate web interaction.",
+  "providers": [
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "channels": [
+        {
+          "id": "openai.codex-app-server",
+          "transport": "stdio_jsonrpc",
+          "auth": "official_cli_login",
+          "billing": "subscription_unverified",
+          "status": "experimental",
+          "source": "https://github.com/openai/codex",
+          "capabilities": [
+            "image.generate"
+          ]
+        },
+        {
+          "id": "openai.chatgpt-web",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only",
+          "source": "https://chatgpt.com/",
+          "capabilities": [
+            "image.generate"
+          ]
+        },
+        {
+          "id": "openai.sign-in",
+          "transport": "oauth_rest",
+          "auth": "oauth_pkce",
+          "billing": "chatgpt_plan",
+          "status": "image_not_supported",
+          "source": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+          "capabilities": []
+        },
+        {
+          "id": "openai.images-api",
+          "transport": "rest",
+          "auth": "api_key",
+          "billing": "separate_api",
+          "status": "planned_opt_in",
+          "source": "https://developers.openai.com/api/docs/guides/image-generation",
+          "capabilities": [
+            "image.generate",
+            "image.edit"
+          ]
+        }
+      ],
+      "adapter": "codex-app-server",
+      "capabilities": [
+        "image.generate"
+      ],
+      "verification": "experimental"
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "channels": [
+        {
+          "id": "google.gemini-web",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only",
+          "source": "https://gemini.google.com/",
+          "capabilities": [
+            "image.generate"
+          ]
+        },
+        {
+          "id": "google.flow",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "ai_credits",
+          "status": "manual_only",
+          "source": "https://support.google.com/flow/answer/16353333",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        },
+        {
+          "id": "google.gemini-cli",
+          "transport": "cli",
+          "auth": "official_cli_login",
+          "billing": "plan_unverified",
+          "status": "image_unverified",
+          "source": "https://geminicli.com/docs/resources/faq/",
+          "capabilities": []
+        },
+        {
+          "id": "google.vertex",
+          "transport": "rest",
+          "auth": "google_cloud_oauth",
+          "billing": "cloud_project",
+          "status": "planned_opt_in",
+          "source": "https://cloud.google.com/vertex-ai/generative-ai/docs/learn/overview",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "xAI Grok",
+      "channels": [
+        {
+          "id": "grok.build",
+          "transport": "cli",
+          "auth": "official_cli_login",
+          "billing": "plan_unverified",
+          "status": "research",
+          "source": "https://docs.grok.com/build/overview",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        },
+        {
+          "id": "grok.imagine",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only",
+          "source": "https://grok.com/",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        },
+        {
+          "id": "grok.api",
+          "transport": "rest",
+          "auth": "api_key",
+          "billing": "separate_api",
+          "status": "planned_opt_in",
+          "source": "https://docs.x.ai/",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recraft",
+      "name": "Recraft",
+      "channels": [
+        {
+          "id": "recraft.mcp",
+          "transport": "upstream_mcp",
+          "auth": "oauth",
+          "billing": "plan_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://www.recraft.ai/mcp",
+          "capabilities": [
+            "image.generate",
+            "image.edit",
+            "vector.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ideogram",
+      "name": "Ideogram",
+      "channels": [
+        {
+          "id": "ideogram.mcp",
+          "transport": "upstream_mcp",
+          "auth": "oauth",
+          "billing": "account_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://ideogram.ai/features/mcp/",
+          "capabilities": [
+            "image.generate",
+            "image.edit"
+          ]
+        },
+        {
+          "id": "ideogram.cli",
+          "transport": "cli",
+          "auth": "official_account_login",
+          "billing": "account_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://ideogram.ai/features/cli/",
+          "capabilities": [
+            "image.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "runway",
+      "name": "Runway",
+      "channels": [
+        {
+          "id": "runway.generation-mcp",
+          "transport": "upstream_mcp",
+          "auth": "oauth",
+          "billing": "plan_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://help.runwayml.com/hc/en-us/articles/51931843164691-Connecting-to-Runway-MCP",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        },
+        {
+          "id": "runway.dev",
+          "transport": "upstream_mcp",
+          "auth": "oauth",
+          "billing": "developer_account",
+          "status": "metadata_only",
+          "source": "https://docs.dev.runwayml.com/guides/mcp/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "higgsfield",
+      "name": "Higgsfield",
+      "channels": [
+        {
+          "id": "higgsfield.mcp",
+          "transport": "upstream_mcp",
+          "auth": "official_account_login",
+          "billing": "account_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-connect-higgsfield-to-ai-agent",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        },
+        {
+          "id": "higgsfield.cli",
+          "transport": "cli",
+          "auth": "official_account_login",
+          "billing": "account_credits",
+          "status": "documented_pending_adapter",
+          "source": "https://higgsfield.ai/enterprise-help-center/platform/integrations",
+          "capabilities": [
+            "image.generate",
+            "video.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face",
+      "channels": [
+        {
+          "id": "huggingface.inference",
+          "transport": "rest",
+          "auth": "oauth_inference_api",
+          "billing": "account_compute_credits_possible_overage",
+          "status": "documented_pending_adapter",
+          "source": "https://huggingface.co/docs/hub/oauth",
+          "capabilities": [
+            "image.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "adobe",
+      "name": "Adobe Firefly",
+      "channels": [
+        {
+          "id": "adobe.firefly-web",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only",
+          "source": "https://firefly.adobe.com/",
+          "capabilities": [
+            "image.generate"
+          ]
+        },
+        {
+          "id": "adobe.firefly-services",
+          "transport": "rest",
+          "auth": "oauth_client_credentials",
+          "billing": "enterprise_entitlement",
+          "status": "planned_opt_in",
+          "source": "https://developer.adobe.com/firefly-services/docs/firefly-api/getting-started/",
+          "capabilities": [
+            "image.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "leonardo",
+      "name": "Leonardo AI",
+      "channels": [
+        {
+          "id": "leonardo.web",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only",
+          "source": "https://leonardo.ai/",
+          "capabilities": [
+            "image.generate"
+          ]
+        },
+        {
+          "id": "leonardo.api",
+          "transport": "rest",
+          "auth": "api_key",
+          "billing": "separate_api",
+          "status": "planned_opt_in",
+          "source": "https://docs.leonardo.ai/docs/getting-started",
+          "capabilities": [
+            "image.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "midjourney",
+      "name": "Midjourney",
+      "channels": [
+        {
+          "id": "midjourney.web",
+          "transport": "browser_handoff",
+          "auth": "interactive_account",
+          "billing": "consumer_plan",
+          "status": "manual_only_automation_prohibited",
+          "source": "https://docs.midjourney.com/hc/en-us/articles/32013696484109-Community-Guidelines",
+          "capabilities": [
+            "image.generate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "magnific",
+      "name": "Magnific / Freepik",
+      "channels": [
+        {
+          "id": "magnific.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://www.freepik.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "krea",
+      "name": "Krea",
+      "channels": [
+        {
+          "id": "krea.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://www.krea.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "channels": [
+        {
+          "id": "canva.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://www.canva.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "dreamina",
+      "name": "Dreamina / 即梦",
+      "channels": [
+        {
+          "id": "dreamina.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://dreamina.capcut.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "kling",
+      "name": "Kling AI",
+      "channels": [
+        {
+          "id": "kling.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://klingai.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "hailuo",
+      "name": "Hailuo AI",
+      "channels": [
+        {
+          "id": "hailuo.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://hailuoai.video/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "luma",
+      "name": "Luma Dream Machine",
+      "channels": [
+        {
+          "id": "luma.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://lumalabs.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "pika",
+      "name": "Pika",
+      "channels": [
+        {
+          "id": "pika.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://pika.art/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "openart",
+      "name": "OpenArt",
+      "channels": [
+        {
+          "id": "openart.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://openart.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "seaart",
+      "name": "SeaArt",
+      "channels": [
+        {
+          "id": "seaart.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://www.seaart.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "tensorart",
+      "name": "Tensor.Art",
+      "channels": [
+        {
+          "id": "tensorart.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://tensor.art/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "civitai",
+      "name": "Civitai",
+      "channels": [
+        {
+          "id": "civitai.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://civitai.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen",
+      "channels": [
+        {
+          "id": "qwen.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://chat.qwen.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "bfl",
+      "name": "Black Forest Labs",
+      "channels": [
+        {
+          "id": "bfl.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://bfl.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "fal",
+      "name": "fal.ai",
+      "channels": [
+        {
+          "id": "fal.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://fal.ai/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "replicate",
+      "name": "Replicate",
+      "channels": [
+        {
+          "id": "replicate.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://replicate.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "suno",
+      "name": "Suno",
+      "channels": [
+        {
+          "id": "suno.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://suno.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "udio",
+      "name": "Udio",
+      "channels": [
+        {
+          "id": "udio.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://www.udio.com/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "channels": [
+        {
+          "id": "elevenlabs.discovery",
+          "transport": "unknown",
+          "auth": "unverified",
+          "billing": "unverified",
+          "status": "research",
+          "source": "https://elevenlabs.io/",
+          "capabilities": []
+        }
+      ]
+    },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI",
+      "channels": [
+        {
+          "id": "comfyui.local",
+          "transport": "local_http",
+          "auth": "local_only",
+          "billing": "local_compute",
+          "status": "planned",
+          "source": "https://docs.comfy.org/",
+          "capabilities": [
+            "image.generate",
+            "image.edit",
+            "video.generate",
+            "audio.generate"
+          ]
+        }
+      ]
+    }
+  ]
+}
