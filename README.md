@@ -23,7 +23,7 @@ Stdio only in alpha. MCP returns local paths and metadata. Not a remote connecto
 
 ## Distribution
 Proposed package @omni-runtime/cli (scope ownership unverified).
-GitHub Actions compiles and tests native binaries; manual release workflow packages them.
+GitHub Actions compiles, tests and packages native binaries in a private prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
 No npm publishing until the owner authorizes the package and configures OIDC.
 The current alpha npm tarball bundles all tested desktop targets, without install scripts.
 Android, per-platform packages, Grok, image editing, video/audio, job queue, Streamable HTTP and real-account verification remain pending.

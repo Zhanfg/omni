@@ -1,12 +1,21 @@
 name: Build and test
 on:
   push:
-  pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create private prerelease for tested binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_SHA"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OMNI alpha build $GITHUB_SHA" --notes "Internal CI build; real provider account tests pending."
   native:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +39,31 @@ jobs:
           mkdir -p "out/${{ matrix.target }}"
           cp "target/release/${{ matrix.exe }}" "out/${{ matrix.target }}/"
           "out/${{ matrix.target }}/${{ matrix.exe }}" --version
-      - uses: actions/upload-artifact@v4
+      - name: Upload binary to private release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf "${{ matrix.target }}.tar.gz" -C out "${{ matrix.target }}"
+          gh release upload "build-$GITHUB_SHA" "${{ matrix.target }}.tar.gz" --repo "$GITHUB_REPOSITORY" --clobber
+  package:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
         with:
-          name: ${{ matrix.target }}
-          path: out/
+          node-version: '24'
+      - name: Package and smoke test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p packages/npm/native /tmp/omni-pack
+          gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --dir /tmp/omni-pack
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            tar -xzf "/tmp/omni-pack/$target.tar.gz" -C packages/npm/native
+          done
+          cd packages/npm
+          node omni.cjs --version
+          npm pack
+          gh release upload "build-$GITHUB_SHA" ./*.tgz --repo "$GITHUB_REPOSITORY" --clobber

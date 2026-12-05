@@ -29,22 +29,20 @@ jobs:
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion + " " + .head_sha + " " + .path' | grep -Fx "success $GITHUB_SHA .github/workflows/build.yml"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run_id }}
-          path: packages/npm/native
-          merge-multiple: true
+      - name: Download verified private release binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p packages/npm/native /tmp/omni-pack
+          gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --dir /tmp/omni-pack
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            tar -xzf "/tmp/omni-pack/$target.tar.gz" -C packages/npm/native
+          done
       - name: Pack and smoke test
         working-directory: packages/npm
         run: |
-          chmod +x native/linux-*/omni native/darwin-*/omni omni.cjs
           node omni.cjs --version
           npm pack
-      - uses: actions/upload-artifact@v4
-        with:
-          name: npm-package
-          path: packages/npm/*.tgz
       - name: Publish via OIDC
         if: ${{ inputs.publish }}
         working-directory: packages/npm
