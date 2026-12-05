@@ -1,6 +1,6 @@
 {
   "name": "@omni-runtime/cli",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "Local multimodal REST runtime and MCP adapter",
   "bin": {
     "omni": "omni.cjs"

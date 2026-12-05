@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SessionAuth, trustedUrl, dispatch } from './bridge.mjs';
+import { SessionAuth, trustedUrl, dispatch, accountName } from './bridge.mjs';
 test('provider isolation and HTTPS only',()=>{
   assert.equal(trustedUrl('recraft.mcp','https://mcp.recraft.ai/mcp').hostname,'mcp.recraft.ai');
   for(const bad of ['http://mcp.recraft.ai/mcp','https://recraft.ai.evil.test','https://127.0.0.1','https://user@recraft.ai','https://recraft.ai:444'])assert.throws(()=>trustedUrl('recraft.mcp',bad));
@@ -16,4 +16,13 @@ test('no network for status; unsupported channels and unauthorized tool calls fa
   assert.equal((await dispatch({op:'status',channel:'recraft.mcp'})).state,'not_authorized');
   await assert.rejects(()=>dispatch({op:'call',channel:'recraft.mcp',tool:'generate',allow_credits:true,arguments:{}}));
   await assert.rejects(()=>dispatch({op:'status',channel:'unknown'}));
+});
+
+test('explicit account aliases and status isolation',async()=>{
+  assert.equal(accountName(undefined),'default');
+  assert.equal(accountName('studio-2'),'studio-2');
+  for(const x of ['../secret','a:b','',null,123])assert.throws(()=>accountName(x));
+  const v=await dispatch({op:'status',channel:'recraft.mcp',account:'studio-2'});
+  assert.equal(v.account,'studio-2');assert.equal(v.state,'not_authorized');
+  await assert.rejects(()=>dispatch({op:'call',channel:'recraft.mcp',account:'studio-2',tool:'generate',allow_credits:true,arguments:{}}));
 });

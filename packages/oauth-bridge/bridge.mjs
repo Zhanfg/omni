@@ -12,6 +12,13 @@ export const channels = Object.freeze({
 });
 const quiet = {debug(){},info(){},warn(){},error(){},log(){}};
 const sessions = new Map();
+export function accountName(value){
+  const a=value===undefined?'default':value;
+  if(typeof a!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(a))throw Error('Invalid account alias');
+  return a;
+}
+const sessionKey=(id,account)=>id+':'+account;
+
 const same = (a,b) => typeof a==='string' && typeof b==='string' && Buffer.byteLength(a)===Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 function requireChannel(id) {
   if (!Object.hasOwn(channels,id)) throw Error('Unsupported OAuth channel');
@@ -55,13 +62,13 @@ export class SessionAuth {
     if(scope==='all'||scope==='discovery')this.#discovery=undefined;
   }
 }
-function clientFor(){return new Client({name:'omni-local',version:'0.1.0-alpha.4'},{logger:quiet})}
+function clientFor(){return new Client({name:'omni-local',version:'0.1.0-alpha.5'},{logger:quiet})}
 function transportFor(id,auth){
   return new StreamableHTTPClientTransport(new URL(requireChannel(id).url),{
     authProvider:auth,redirectPolicy:'same-origin',fetch:(input,init)=>{trustedUrl(id,input);return fetch(input,{...init,redirect:'error'})}
   });
 }
-function summary(s){return {channel:s.id,state:s.state,authorization_url:s.state==='awaiting_user'?s.url:undefined,error:s.error}}
+function summary(s){return {channel:s.id,account:s.account,state:s.state,authorization_url:s.state==='awaiting_user'?s.url:undefined,error:s.error}}
 function closeCallback(s){clearTimeout(s.timer);s.server?.close();s.server?.closeIdleConnections?.()}
 async function dispose(s){s.disposed=true;closeCallback(s);try{await s.client?.close()}catch{}s.auth?.invalidateCredentials('all')}
 async function connect(s){
@@ -71,11 +78,13 @@ async function connect(s){
   if(s.disposed||!s.auth.tokens())throw Error('No active OAuth session');
   s.state='authorized';s.url=undefined;closeCallback(s);
 }
-async function begin(id) {
+async function begin(id,account) {
   requireChannel(id);
-  if(sessions.has(id)){await dispose(sessions.get(id));sessions.delete(id)}
-  const s={id,state:'connecting',url:undefined};
-  sessions.set(id,s);
+  const key=sessionKey(id,account);
+  if(sessions.has(key)){await dispose(sessions.get(key));sessions.delete(key)}
+  if([...sessions.values()].filter(s=>s.id===id).length>=8)throw Error('Channel account limit reached');
+  const s={id,account,state:'connecting',url:undefined};
+  sessions.set(key,s);
   const callback=createServer((req,res)=>{
     const finish=(status,message)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});res.end(message)};
     let u;
@@ -106,23 +115,23 @@ async function begin(id) {
   }
   return summary(s);
 }
-function authorized(id){requireChannel(id);const s=sessions.get(id);if(!s||s.state!=='authorized')throw Error('Authorize this channel first');return s}
+function authorized(id,account){requireChannel(id);const s=sessions.get(sessionKey(id,account));if(!s||s.state!=='authorized')throw Error('Authorize this channel first');return s}
 function approved(id,name){
   let allowed={};
   try{allowed=JSON.parse(process.env.OMNI_OAUTH_ALLOWED_TOOLS||'{}')}catch{}
   return Array.isArray(allowed[id])&&allowed[id].includes(name);
 }
 export async function dispatch(q) {
-  if(q.op==='channels')return Object.entries(channels).map(([id,v])=>({id,url:v.url,state:sessions.get(id)?.state||'not_authorized'}));
-  const id=q.channel;requireChannel(id);
-  if(q.op==='begin')return begin(id);
-  if(q.op==='status')return sessions.has(id)?summary(sessions.get(id)):{channel:id,state:'not_authorized'};
-  if(q.op==='logout'){if(sessions.has(id)){await dispose(sessions.get(id));sessions.delete(id)}return {channel:id,state:'not_authorized',note:'Local credentials discarded; revoke the grant at the provider if required.'}}
-  const s=authorized(id);
+  if(q.op==='channels')return Object.entries(channels).map(([id,v])=>({id,url:v.url,state:sessions.get(sessionKey(id,'default'))?.state||'not_authorized',accounts:[...sessions.values()].filter(s=>s.id===id).map(s=>({account:s.account,state:s.state}))}));
+  const id=q.channel;requireChannel(id);const account=accountName(q.account);const key=sessionKey(id,account);
+  if(q.op==='begin')return begin(id,account);
+  if(q.op==='status')return sessions.has(key)?summary(sessions.get(key)):{channel:id,account,state:'not_authorized'};
+  if(q.op==='logout'){if(sessions.has(key)){await dispose(sessions.get(key));sessions.delete(key)}return {channel:id,account,state:'not_authorized',note:'Local credentials discarded; revoke the grant at the provider if required.'}}
+  const s=authorized(id,account);
   if(q.op==='tools'){
     const tools=[];let cursor;let pages=0;
     do{const r=await s.client.listTools(cursor?{cursor}:{});tools.push(...r.tools);cursor=r.nextCursor;}while(cursor&&++pages<8);
-    return {channel:id,tools:tools.map(t=>({name:t.name,description:t.description,inputSchema:t.inputSchema,locally_approved:approved(id,t.name)})),truncated:!!cursor};
+    return {channel:id,account,tools:tools.map(t=>({name:t.name,description:t.description,inputSchema:t.inputSchema,locally_approved:approved(id,t.name)})),truncated:!!cursor};
   }
   if(q.op==='call'){
     if(q.allow_credits!==true||!approved(id,q.tool))throw Error('Tool requires explicit local operator allowlist and credit opt-in');
@@ -130,7 +139,7 @@ export async function dispatch(q) {
     // No retry here: a timeout may already have spent credits.
     const r=await s.client.callTool({name:q.tool,arguments:q.arguments},{timeout:600000});
     if(JSON.stringify(r).length>8*1024*1024)throw Error('Provider result exceeds bridge response limit');
-    return {channel:id,result:r};
+    return {channel:id,account,result:r};
   }
   throw Error('Unknown bridge operation');
 }
@@ -144,7 +153,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       q=JSON.parse(line);
       const result=await dispatch(q);
       process.stdout.write(JSON.stringify({id:q.id,ok:true,result})+'\n');
-    }catch(e){process.stdout.write(JSON.stringify({id:q?.id??null,ok:false,error:e instanceof Error&&['Unsupported OAuth channel','Authorize this channel first','Tool requires explicit local operator allowlist and credit opt-in','Tool arguments must be an object','Unknown bridge operation','Provider result exceeds bridge response limit'].includes(e.message)?e.message:'Bridge request failed; no automatic retry'})+'\n')}
+    }catch(e){process.stdout.write(JSON.stringify({id:q?.id??null,ok:false,error:e instanceof Error&&['Unsupported OAuth channel','Authorize this channel first','Tool requires explicit local operator allowlist and credit opt-in','Tool arguments must be an object','Unknown bridge operation','Provider result exceeds bridge response limit','Invalid account alias','Channel account limit reached'].includes(e.message)?e.message:'Bridge request failed; no automatic retry'})+'\n')}
   }
   for(const s of sessions.values())await dispose(s);
 }

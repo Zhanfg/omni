@@ -87,14 +87,42 @@ A mapping is not proof of actual account entitlement or tool correctness.
 - GET /v1/jobs and GET /v1/jobs/{id}; DELETE /v1/jobs/{id} cancels queued work only.
 - POST /mcp: local authenticated MCP
 
-Jobs are process-local, serial, with bounded retention (16 entries); they are not
-durable. No retry or paid fallback on ambiguous submission. Running upstream
+REST jobs are serial, with at most 16 active entries and 64 retained records. Sanitized metadata and local asset IDs are atomically stored under OMNI_HOME/job-history. Running jobs become unknown_submission after restart; queued jobs become canceled. No prompt or provider response body is persisted. Stdio jobs remain process-local. No retry or paid fallback on ambiguous submission. Running upstream
 charges cannot be undone; running cancellation is not implemented. OAuth
 credentials are memory-only inside a child process, isolated per channel.
 Logout forgets local state, not necessarily the upstream grant; use the vendor's
-account settings to revoke authorization. Multi-account persistent encrypted
-storage, provider-specific quotas/quotes and live generation tests remain pending.
+account settings to revoke authorization. Named OAuth account sessions are isolated in memory; persistent OS keychain storage, provider-specific quotas/quotes and live generation tests remain pending.
 The bridge is bundled in the alpha.4 npm CLI tarball; raw native binaries can still run without Node. OAuth sessions remain in memory only.
 
 ## Manual web handoff
 The local console also supports explicit file selection and authenticated POST /v1/assets/import (raw supported media bytes, matching Content-Type, max 36 MiB). This is a user-driven import, not programmatic generation via a consumer web account. Preview uses local blob URLs; no automatic upstream downloads.
+
+
+## Named accounts (alpha.5)
+
+Use an explicit account alias (1–32 ASCII letters, digits, hyphen or underscore,
+starting with a letter or digit) when beginning authorization and in status,
+logout, tools, channel_call or media_generate requests. Omission selects
+"default". Up to eight sessions per OAuth channel can coexist. The WebUI exposes
+an alias input. The alias is local metadata, not a verified provider identity;
+select the correct account at the official authorization page. No automatic
+account rotation or quota pooling. Credentials remain in memory only; after
+restart all accounts must authenticate again.
+
+## Official Grok CLI authorization
+
+Install the official Grok Build CLI separately on the local device.
+- `omni login grok` — official browser login.
+- `omni login grok --device-auth` — official device-code login.
+- `omni cli-status grok` — experimental cached-token ACP authentication probe.
+- `omni logout grok` — delegates logout to the official CLI.
+- `omni cli grok` — opens the official interactive CLI. Its own /imagine command
+  can be used if the account supports it; manually import the output into OMNI.
+
+The status probe does not submit a generation request or read auth.json. It
+removes common API-key environment variables and explicitly selects cached_token,
+without exposing any token. Acceptance is not proof of media entitlement or
+subscription-only billing. Automatic Grok image/video generation remains disabled.
+
+References: https://docs.grok.com/build/cli/reference and
+https://docs.grok.com/build/cli/headless-scripting.

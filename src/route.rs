@@ -9,14 +9,16 @@ fn mapping(channel:&str,kind:&str)->Result<Value,String>{
 }
 pub async fn generate(app:&App,v:Value)->Result<Value,String>{
     if !v.is_object(){return Err("Media request must be an object".into())}
-    for key in ["type","channel","provider","billing_mode"]{
+    for key in ["type","channel","provider","billing_mode","account"]{
         if v.get(key).is_some_and(|x|!x.is_string()){return Err(format!("{key} must be a string"))}
     }
     let kind=v["type"].as_str().unwrap_or("image");
     if !matches!(kind,"image"|"video"|"audio"|"music"){return Err("Unsupported media type".into())}
     let channel=v["channel"].as_str().unwrap_or("auto");
+    let account=v["account"].as_str().unwrap_or("default");
     let billing=v["billing_mode"].as_str().unwrap_or("subscription");
     if channel=="auto"||channel=="openai.codex-app-server"{
+        if account!="default"{return Err("Codex uses its official CLI account; named OAuth profiles are not supported for this channel".into())}
         if kind=="image"&&billing=="subscription"{return codex_image(app,v).await;}
         return Err("Choose an explicit authorized channel for non-subscription media; no automatic paid fallback".into())
     }
@@ -33,7 +35,7 @@ pub async fn generate(app:&App,v:Value)->Result<Value,String>{
     let prompt_field=fields.get("prompt").and_then(Value::as_str).ok_or("No prompt field mapping")?;
     if args.contains_key(prompt_field){return Err("Prompt field overlaps fixed arguments".into())}
     args.insert(prompt_field.into(),json!(prompt));
-    let allowed=["type","channel","provider","billing_mode","allow_credits","prompt","aspect_ratio","quality","count","size","model","duration","format"];
+    let allowed=["type","channel","provider","account","billing_mode","allow_credits","prompt","aspect_ratio","quality","count","size","model","duration","format"];
     for (k,val) in v.as_object().unwrap(){
         if !allowed.contains(&k.as_str()){return Err(format!("Unsupported request field: {k}"))}
         if matches!(k.as_str(),"aspect_ratio"|"quality"|"count"|"size"|"model"|"duration"|"format"){
@@ -42,14 +44,14 @@ pub async fn generate(app:&App,v:Value)->Result<Value,String>{
             args.insert(target.into(),val.clone());
         }
     }
-    let discovered=app.bridge.call("tools",json!({"channel":channel})).await?;
+    let discovered=app.bridge.call("tools",json!({"channel":channel,"account":account})).await?;
     let def=discovered["tools"].as_array().and_then(|ts|ts.iter().find(|t|t["name"]==tool&&t["locally_approved"]==true)).ok_or("Mapped tool not currently discovered and approved")?;
     let props=def["inputSchema"]["properties"].as_object().ok_or("Tool schema does not expose simple properties")?;
     if args.keys().any(|k|!props.contains_key(k)){return Err("Mapping no longer matches the provider tool schema".into())}
     if let Some(req)=def["inputSchema"]["required"].as_array(){
         for k in req{if let Some(k)=k.as_str(){if !args.contains_key(k){return Err("Required provider argument is missing".into())}}}
     }
-    let r=bridge_call(app,json!({"channel":channel,"tool":tool,"arguments":args,"allow_credits":true})).await?;
+    let r=bridge_call(app,json!({"channel":channel,"account":account,"tool":tool,"arguments":args,"allow_credits":true})).await?;
     if r["result"]["isError"]==true{return Err("Provider returned a tool error; no automatic retry".into())}
     Ok(r)
 }

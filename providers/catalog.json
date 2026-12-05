@@ -115,12 +115,13 @@
           "transport": "cli",
           "auth": "official_cli_login",
           "billing": "plan_unverified",
-          "status": "research",
-          "source": "https://docs.grok.com/build/overview",
+          "status": "official_cli_login_and_cached_auth_probe_experimental",
+          "source": "https://docs.grok.com/build/cli/headless-scripting",
           "capabilities": [
             "image.generate",
             "video.generate"
-          ]
+          ],
+          "generation_verified": false
         },
         {
           "id": "grok.imagine",

@@ -9,7 +9,7 @@ impl Process {
         let path=std::env::var_os("OMNI_OAUTH_BRIDGE").map(PathBuf::from).ok_or("OAuth bridge is disabled; configure OMNI_OAUTH_BRIDGE locally")?;
         if !path.is_absolute()||!path.is_file(){return Err("OAuth bridge must be an absolute local script path".into())}
         let mut cmd=Command::new(std::env::var_os("OMNI_NODE_BINARY").unwrap_or_else(||"node".into()));
-        cmd.arg(path).env_remove("OMNI_LOCAL_TOKEN").env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY")
+        cmd.arg(path).env_remove("OMNI_LOCAL_TOKEN").env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY").env_remove("CODEX_ACCESS_TOKEN").env_remove("XAI_API_KEY").env_remove("GROK_API_KEY")
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
         let mut child=cmd.spawn().map_err(|_|"Unable to start local OAuth bridge")?;
         let input=child.stdin.take().ok_or("Bridge stdin missing")?;

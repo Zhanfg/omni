@@ -26,7 +26,7 @@ Proposed package @omni-runtime/cli (scope ownership unverified).
 GitHub Actions compiles, tests and packages native binaries in a public prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
 No npm publishing until the owner authorizes the package and configures OIDC.
 The current alpha npm tarball bundles all tested desktop targets, without install scripts. See [release checklist](docs/RELEASE.md) for preflight, first-time owner authorization and limitations.
-Android, per-platform packages, Grok, provider-specific image editing and video/audio mappings, durable jobs and real-account verification remain pending.
+Android, per-platform packages, Grok, provider-specific image editing and video/audio mappings, full upstream task reconciliation and real-account verification remain pending.
 
 ## Security boundaries
 Only trusted same-user local Agents should launch this process; stdio is not an OS sandbox.
@@ -41,7 +41,9 @@ MCP also exposes `asset_read` for images up to 4 MiB, using standard MCP image c
 ## Channel-first roadmap
 See [channel architecture](docs/CHANNELS.md) and the [provider/channel catalog](providers/catalog.json). Catalog entries are discovery metadata, not active integrations. The experimental Codex adapter and four official account-login MCP bridge endpoints are implemented; live account testing is pending.
 
-## OAuth channel runtime (alpha.4)
+## OAuth channel runtime (alpha.5)
 See [local setup, authorization, Web console and Agent integration](docs/OAUTH.md). Bundled Node 20+ bridge in npm package, memory-only OAuth credentials, direct provider HTTPS, tool discovery and explicit local tool allowlist. No npm release yet.
 
 The experimental unified media endpoint supports operator-configured tool mappings and local inline image/audio/video asset materialization. It does not imply that every catalog platform has an active integration.
+
+Alpha.5 adds isolated named OAuth account sessions, official Grok CLI login/status handoff and sanitized restart-safe REST job history. See docs/OAUTH.md for limitations.

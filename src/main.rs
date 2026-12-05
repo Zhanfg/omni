@@ -1,4 +1,5 @@
 mod provider;
+mod cli;
 mod bridge;
 mod jobs;
 mod media;
@@ -86,10 +87,10 @@ async fn rpc_message(app:&App,v:Value)->Option<Value>{
                 {"name":"provider_quota","description":"Read Codex rate limits","inputSchema":{"type":"object"}},
                 {"name":"asset_read","description":"Read a local image or audio asset up to 4 MiB; video and larger files use local paths","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},
                 {"name":"image_generate","description":"Generate one image using signed-in ChatGPT subscription (experimental)","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"provider":{"type":"string","enum":["openai"]},"channel":{"type":"string","enum":["openai.codex-app-server","auto"]}},"required":["prompt"]}},
-                {"name":"channel_tools","description":"Discover available tools from an authorized official provider channel","inputSchema":{"type":"object","properties":{"channel":{"type":"string"}},"required":["channel"]}},
-                {"name":"channel_call","description":"Invoke a locally allowlisted official provider tool; consumes account credits if approved","inputSchema":{"type":"object","properties":{"channel":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"object"},"allow_credits":{"type":"boolean"}},"required":["channel","tool","arguments","allow_credits"]}},
-                {"name":"media_generate","description":"Generate image/video/audio/music using an explicitly mapped and authorized channel; account credits require explicit opt-in","inputSchema":{"type":"object","properties":{"type":{"type":"string","enum":["image","video","audio","music"]},"channel":{"type":"string"},"billing_mode":{"type":"string","enum":["subscription","account_credits"]},"allow_credits":{"type":"boolean"},"prompt":{"type":"string"},"aspect_ratio":{"type":"string"},"duration":{"type":"number"},"quality":{"type":"string"},"count":{"type":"integer"},"size":{"type":"string"},"model":{"type":"string"},"format":{"type":"string"}},"required":["type","prompt"]}},
-                {"name":"job_submit","description":"Submit a local image, media or channel_tool job; jobs are process-local","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["image","media","channel_tool"]},"request":{"type":"object"}},"required":["kind","request"]}},
+                {"name":"channel_tools","description":"Discover available tools from an authorized official provider channel","inputSchema":{"type":"object","properties":{"channel":{"type":"string"},"account":{"type":"string"}},"required":["channel"]}},
+                {"name":"channel_call","description":"Invoke a locally allowlisted official provider tool; consumes account credits if approved","inputSchema":{"type":"object","properties":{"channel":{"type":"string"},"account":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"object"},"allow_credits":{"type":"boolean"}},"required":["channel","tool","arguments","allow_credits"]}},
+                {"name":"media_generate","description":"Generate image/video/audio/music using an explicitly mapped and authorized channel; account credits require explicit opt-in","inputSchema":{"type":"object","properties":{"type":{"type":"string","enum":["image","video","audio","music"]},"channel":{"type":"string"},"account":{"type":"string"},"billing_mode":{"type":"string","enum":["subscription","account_credits"]},"allow_credits":{"type":"boolean"},"prompt":{"type":"string"},"aspect_ratio":{"type":"string"},"duration":{"type":"number"},"quality":{"type":"string"},"count":{"type":"integer"},"size":{"type":"string"},"model":{"type":"string"},"format":{"type":"string"}},"required":["type","prompt"]}},
+                {"name":"job_submit","description":"Submit a local image, media or channel_tool job; REST jobs retain sanitized local history; stdio jobs are process-local","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["image","media","channel_tool"]},"request":{"type":"object"}},"required":["kind","request"]}},
                 {"name":"job_status","description":"Read a job and its result","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},
                 {"name":"job_cancel","description":"Cancel a queued job only","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}
             ]})),
@@ -158,12 +159,18 @@ async fn mcp_http(State(s):State<App>,Json(v):Json<Value>)->Response{
 async fn main() -> Result<(),String> {
     let command=std::env::args().nth(1).unwrap_or_else(||"help".into());
     if command=="--version" {println!("omni {}",env!("CARGO_PKG_VERSION"));return Ok(())}
-    if command=="login" || command=="logout" {
-        if std::env::args().nth(2).as_deref()!=Some("openai") {return Err("Only openai supported".into())}
-        let mut cmd=tokio::process::Command::new("codex");cmd.arg(command).env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY");
-        let s=cmd.status().await.map_err(|_|"Install official Codex CLI first")?;return if s.success(){Ok(())}else{Err("Official client exited with error".into())}
+    if matches!(command.as_str(),"login"|"logout"|"cli"){
+        let args:Vec<String>=std::env::args().skip(2).collect();
+        let provider=args.first().map(String::as_str).ok_or("Choose openai or grok")?;
+        if args.len()>2||args.get(1).is_some_and(|x|x!="--device-auth"){return Err("Unknown CLI flag".into())}
+        let verb=if command=="cli"{"interactive"}else{command.as_str()};
+        return cli::interactive(provider,verb,args.len()==2).await
     }
-    if !["serve","mcp","status","quota","doctor"].contains(&command.as_str()) {println!("OMNI: serve | mcp | login openai | logout openai | status | quota | doctor | --version");return Ok(())}
+    if command=="cli-status"{
+        let provider=std::env::args().nth(2).ok_or("Choose openai or grok")?;
+        println!("{}",cli::status(&provider).await?);return Ok(())
+    }
+    if !["serve","mcp","status","quota","doctor"].contains(&command.as_str()) {println!("OMNI: serve | mcp | login openai|grok | logout openai|grok | cli grok | cli-status openai|grok | status | quota | doctor | --version");return Ok(())}
     let app=App{token:Arc::new(String::new()),dir:home()?,gate:Arc::new(tokio::sync::Semaphore::new(1)),bridge:bridge::Bridge::default(),jobs:jobs::Jobs::default()};
     match command.as_str() {
         "mcp"=>mcp(app).await,
@@ -172,11 +179,14 @@ async fn main() -> Result<(),String> {
         "serve"=>{
             let token=std::env::var("OMNI_LOCAL_TOKEN").map_err(|_|"Set OMNI_LOCAL_TOKEN to a random local secret (at least 32 characters)")?;
             if token.len()<32 {return Err("Local secret too short".into())}
-            let app=App{token:Arc::new(token),..app};
+            // Bind before loading history: one REST runtime per loopback endpoint.
+            let listener=tokio::net::TcpListener::bind("127.0.0.1:18360").await.map_err(|_|"Cannot bind local port")?;
+            let app=App{token:Arc::new(token),jobs:jobs::Jobs::recover(&app.dir)?,..app};
             let router=Router::new()
                  .route("/health",get(||async{Json(json!({"ok":true}))}))
                 .route("/ui",get(ui_page)).route("/ui.js",get(ui_script))
                 .route("/mcp",post(mcp_http))
+                .route("/v1/cli/status",post(|Json(v):Json<Value>|async move{result(cli::status(v["provider"].as_str().unwrap_or("")).await).await}))
                 .route("/v1/channels",get(|State(s):State<App>|async move{result(s.bridge.call("channels",json!({})).await).await}))
                 .route("/v1/channels/auth/begin",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("begin",v).await).await}))
                 .route("/v1/channels/auth/status",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("status",v).await).await}))
@@ -193,7 +203,6 @@ async fn main() -> Result<(),String> {
                 .route("/v1/assets/import",post(asset_import).layer(axum::extract::DefaultBodyLimit::max(media::MAX_ASSET)))
                 .route("/v1/assets/{id}",get(asset))
                 .layer(middleware::from_fn_with_state(app.clone(),auth)).with_state(app);
-            let listener=tokio::net::TcpListener::bind("127.0.0.1:18360").await.map_err(|_|"Cannot bind local port")?;
             eprintln!("OMNI listening on 127.0.0.1:18360");
             axum::serve(listener,router).await.map_err(|_|"REST server failed".into())
         },_=>Ok(())
