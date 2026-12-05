@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "notice": "Catalog describes candidate channels, not enabled adapters. Only openai.codex-app-server is currently implemented, experimentally; no live account validation. Official upstream MCP endpoints are optional direct provider connections, not hosted OMNI. Manual channels do not automate web interaction.",
+  "notice": "Catalog describes candidate channels. Codex generation and four official OAuth MCP bridges are experimental; no live account validation. OAuth bridges discover tools, require local operator allowlists and explicit credit opt-in. Other entries remain candidates.",
   "providers": [
     {
       "id": "openai",
@@ -156,14 +156,15 @@
           "id": "recraft.mcp",
           "transport": "upstream_mcp",
           "auth": "oauth",
-          "billing": "plan_credits",
-          "status": "documented_pending_adapter",
+          "billing": "account_credits_or_metered_requires_opt_in",
+          "status": "oauth_bridge_experimental_live_unverified",
           "source": "https://www.recraft.ai/mcp",
           "capabilities": [
             "image.generate",
             "image.edit",
             "vector.generate"
-          ]
+          ],
+          "endpoint": "https://mcp.recraft.ai/mcp"
         }
       ]
     },
@@ -175,13 +176,14 @@
           "id": "ideogram.mcp",
           "transport": "upstream_mcp",
           "auth": "oauth",
-          "billing": "account_credits",
-          "status": "documented_pending_adapter",
+          "billing": "account_credits_or_metered_requires_opt_in",
+          "status": "oauth_bridge_experimental_live_unverified",
           "source": "https://ideogram.ai/features/mcp/",
           "capabilities": [
             "image.generate",
             "image.edit"
-          ]
+          ],
+          "endpoint": "https://mcp.ideogram.ai/mcp"
         },
         {
           "id": "ideogram.cli",
@@ -204,13 +206,14 @@
           "id": "runway.generation-mcp",
           "transport": "upstream_mcp",
           "auth": "oauth",
-          "billing": "plan_credits",
-          "status": "documented_pending_adapter",
+          "billing": "account_credits_or_metered_requires_opt_in",
+          "status": "oauth_bridge_experimental_live_unverified",
           "source": "https://help.runwayml.com/hc/en-us/articles/51931843164691-Connecting-to-Runway-MCP",
           "capabilities": [
             "image.generate",
             "video.generate"
-          ]
+          ],
+          "endpoint": "https://mcp.runwayml.com/mcp"
         },
         {
           "id": "runway.dev",
@@ -230,14 +233,15 @@
         {
           "id": "higgsfield.mcp",
           "transport": "upstream_mcp",
-          "auth": "official_account_login",
-          "billing": "account_credits",
-          "status": "documented_pending_adapter",
+          "auth": "oauth",
+          "billing": "account_credits_or_metered_requires_opt_in",
+          "status": "oauth_bridge_experimental_live_unverified",
           "source": "https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-connect-higgsfield-to-ai-agent",
           "capabilities": [
             "image.generate",
             "video.generate"
-          ]
+          ],
+          "endpoint": "https://mcp.higgsfield.ai/mcp"
         },
         {
           "id": "higgsfield.cli",

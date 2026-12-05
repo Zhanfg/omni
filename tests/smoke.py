@@ -39,6 +39,19 @@ for line in sys.stdin:
         for bad in [{"prompt":"test","provider":"grok"},{"prompt":"test","provider":123},{"prompt":"test","billing_mode":"api"}]:
             try: req("/v1/images/generations","POST",bad); raise AssertionError("Invalid provider/billing accepted")
             except urllib.error.HTTPError as e: assert e.code==400
+        assert b"OMNI" in req("/ui",auth=False)
+        assert b"fetch" in req("/ui.js",auth=False)
+        http_init=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":11,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}))
+        assert http_init["result"]["protocolVersion"]=="2025-11-25"
+        http_tools=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":12,"method":"tools/list"}))
+        assert any(x["name"]=="job_submit" for x in http_tools["result"]["tools"])
+        queued=json.loads(req("/v1/jobs","POST",{"kind":"image","request":{"prompt":"test async"}}))
+        for _ in range(60):
+            job=json.loads(req("/v1/jobs/"+queued["id"]))
+            if job["status"] in ("completed","failed","unknown_submission"):break
+            time.sleep(.1)
+        assert job["status"]=="completed",job
+        assert job["result"]["channel"]=="openai.codex-app-server"
         assert json.loads(req("/v1/auth/status"))["billing_mode"]=="subscription"
         assert json.loads(req("/v1/quota"))["rateLimits"]["primary"]["usedPercent"]==25
         a=json.loads(req("/v1/images/generations","POST",{"prompt":"test"}))

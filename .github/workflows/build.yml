@@ -27,6 +27,19 @@ jobs:
           tag="build-$GITHUB_SHA"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OMNI alpha build $GITHUB_SHA" --notes "Public experimental CI build; real provider account tests pending."
           gh release upload "$tag" Cargo.lock RUST_VERSION.txt --repo "$GITHUB_REPOSITORY" --clobber
+  oauth-bridge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - working-directory: packages/oauth-bridge
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: packages/oauth-bridge
+        run: npm test
   native:
     needs: prepare
     strategy:
@@ -74,7 +87,7 @@ jobs:
           tar -czf "${{ matrix.target }}.tar.gz" -C out "${{ matrix.target }}"
           gh release upload "build-$GITHUB_SHA" "${{ matrix.target }}.tar.gz" "${{ matrix.target }}.cdx.json" --repo "$GITHUB_REPOSITORY" --clobber
   package:
-    needs: native
+    needs: [native, oauth-bridge]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

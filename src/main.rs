@@ -1,11 +1,13 @@
 mod provider;
+mod bridge;
+mod jobs;
 use axum::{Router, Json, extract::{State, Request, Path}, http::{StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use uuid::Uuid;
 #[derive(Clone)]
-struct App { token: Arc<String>, dir: PathBuf, gate: Arc<tokio::sync::Semaphore> }
+struct App { token: Arc<String>, dir: PathBuf, gate: Arc<tokio::sync::Semaphore>, bridge: bridge::Bridge, jobs: jobs::Jobs }
 fn err(code: StatusCode, s: impl Into<String>) -> Response { (code, Json(json!({"error":s.into()}))).into_response() }
 fn providers() -> Value {
     serde_json::from_str(include_str!("../providers/catalog.json")).expect("valid compiled provider catalog")
@@ -21,6 +23,10 @@ fn home() -> Result<PathBuf,String> {
 }
 async fn image(app: &App, v: Value) -> Result<Value,String> {
     if v.get("provider").is_some_and(|x|x.as_str()!=Some("openai")) || v.get("billing_mode").is_some_and(|x|x.as_str()!=Some("subscription")) { return Err("Unsupported provider or billing mode".into()); }
+    if v.get("channel").is_some_and(|x|!matches!(x.as_str(),Some("openai.codex-app-server"|"auto"))) {return Err("Channel requires its own explicit tool mapping; no implicit fallback".into())}
+    for key in ["aspect_ratio","quality","count","size","model","reference_asset"]{
+        if v.get(key).is_some(){return Err(format!("Parameter {key} is not supported by this experimental channel"))}
+    }
     let prompt = v["prompt"].as_str().ok_or("prompt required")?;
     let _permit = app.gate.try_acquire().map_err(|_|"Another generation is running")?;
     let (bytes,mime) = provider::generate(prompt).await?;
@@ -33,15 +39,30 @@ async fn image(app: &App, v: Value) -> Result<Value,String> {
     #[cfg(unix)] { opts.mode(0o600); }
     let mut file=opts.open(&path).await.map_err(|_|"Cannot create image")?;
     file.write_all(&bytes).await.map_err(|_|"Cannot write image")?;
-    Ok(json!({"id":name,"mime_type":mime,"path":path,"bytes":bytes.len(),"billing_mode":"subscription","provider":"openai"}))
+    Ok(json!({"id":name,"mime_type":mime,"path":path,"bytes":bytes.len(),"billing_mode":"subscription","provider":"openai","channel":"openai.codex-app-server"}))
 }
 async fn auth(State(s): State<App>, request: Request, next: Next) -> Response {
-    if request.headers().contains_key(header::ORIGIN) { return err(StatusCode::FORBIDDEN,"Browser origin denied"); }
+    if request.headers().get(header::ORIGIN).is_some_and(|v|v.to_str().ok()!=Some("http://127.0.0.1:18360")) {return err(StatusCode::FORBIDDEN,"Foreign browser origin denied");}
     let host = request.headers().get(header::HOST).and_then(|x|x.to_str().ok()).unwrap_or("");
     if host != "127.0.0.1:18360" { return err(StatusCode::FORBIDDEN,"Loopback host required"); }
+    if request.method()==axum::http::Method::GET && matches!(request.uri().path(),"/ui"|"/ui.js"){return next.run(request).await;}
     let expected = format!("Bearer {}",s.token);
     if request.headers().get(header::AUTHORIZATION).and_then(|x|x.to_str().ok()) != Some(expected.as_str()) { return err(StatusCode::UNAUTHORIZED,"Local bearer token required"); }
-    next.run(request).await
+    let mut response=next.run(request).await;
+    response.headers_mut().insert(header::CACHE_CONTROL,header::HeaderValue::from_static("no-store"));
+    response
+}
+async fn bridge_call(app:&App,args:Value)->Result<Value,String>{
+    app.bridge.call("call",args).await
+}
+async fn ui_page()->Response {
+    ([(header::CONTENT_TYPE,"text/html; charset=utf-8"),
+      (header::CACHE_CONTROL,"no-store"),
+      (header::CONTENT_SECURITY_POLICY,"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
+      (header::X_CONTENT_TYPE_OPTIONS,"nosniff")],include_str!("../ui/index.html")).into_response()
+}
+async fn ui_script()->Response {
+    ([(header::CONTENT_TYPE,"application/javascript; charset=utf-8"),(header::CACHE_CONTROL,"no-store"),(header::X_CONTENT_TYPE_OPTIONS,"nosniff")],include_str!("../ui/ui.js")).into_response()
 }
 async fn result(r:Result<Value,String>)->Response { match r { Ok(v)=>Json(v).into_response(), Err(e)=>err(StatusCode::BAD_REQUEST,e) } }
 async fn read_asset(s:&App,id:&str)->Result<(Vec<u8>, &'static str),String> {
@@ -58,20 +79,23 @@ async fn asset(State(s):State<App>,Path(id):Path<String>)->Response {
     match read_asset(&s,&id).await {Ok((b,mime))=>([(header::CONTENT_TYPE,mime)],b).into_response(),Err(e)=>err(StatusCode::NOT_FOUND,e)}
 }
 fn rpc(id:Value,r:Value)->Value {json!({"jsonrpc":"2.0","id":id,"result":r})}
-async fn mcp(app:App) -> Result<(),String> {
-    let mut lines=BufReader::new(tokio::io::stdin()).lines(); let mut out=tokio::io::stdout();
-    while let Some(line)=lines.next_line().await.map_err(|_|"stdin error")? {
-        let v:Value=match serde_json::from_str(&line) {Ok(v)=>v,Err(_)=>{out.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n").await.map_err(|_|"stdout error")?;continue}};
-        let Some(id)=v.get("id").cloned() else {continue};
+async fn rpc_message(app:&App,v:Value)->Option<Value>{
+    if !v.is_object()||v["jsonrpc"]!="2.0"||!v["method"].is_string(){return Some(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid Request"}}));}
+    let id=v.get("id").cloned()?;
         let res=match v["method"].as_str().unwrap_or("") {
-            "initialize"=>rpc(id,json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"omni","version":env!("CARGO_PKG_VERSION")}})),
+            "initialize"=>rpc(id,json!({"protocolVersion":if v["params"]["protocolVersion"]=="2025-11-25"{"2025-11-25"}else{"2025-06-18"},"capabilities":{"tools":{}},"serverInfo":{"name":"omni","version":env!("CARGO_PKG_VERSION")}})),
             "ping"=>rpc(id,json!({})),
             "tools/list"=>rpc(id,json!({"tools":[
                 {"name":"provider_list","description":"List local provider adapters","inputSchema":{"type":"object"}},
                 {"name":"provider_status","description":"Check ChatGPT subscription status","inputSchema":{"type":"object"}},
                 {"name":"provider_quota","description":"Read Codex rate limits","inputSchema":{"type":"object"}},
                 {"name":"asset_read","description":"Read an existing image asset up to 4 MiB as MCP image content","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},
-                {"name":"image_generate","description":"Generate one image using signed-in ChatGPT subscription (experimental)","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"provider":{"type":"string","enum":["openai"]}},"required":["prompt"]}}
+                {"name":"image_generate","description":"Generate one image using signed-in ChatGPT subscription (experimental)","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"provider":{"type":"string","enum":["openai"]},"channel":{"type":"string","enum":["openai.codex-app-server","auto"]}},"required":["prompt"]}},
+                {"name":"channel_tools","description":"Discover available tools from an authorized official provider channel","inputSchema":{"type":"object","properties":{"channel":{"type":"string"}},"required":["channel"]}},
+                {"name":"channel_call","description":"Invoke a locally allowlisted official provider tool; consumes account credits if approved","inputSchema":{"type":"object","properties":{"channel":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"object"},"allow_credits":{"type":"boolean"}},"required":["channel","tool","arguments","allow_credits"]}},
+                {"name":"job_submit","description":"Submit a local image or channel_tool job; jobs are process-local","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["image","channel_tool"]},"request":{"type":"object"}},"required":["kind","request"]}},
+                {"name":"job_status","description":"Read a job and its result","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},
+                {"name":"job_cancel","description":"Cancel a queued job only","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}
             ]})),
             "tools/call"=>{
                 let args=v["params"]["arguments"].clone();
@@ -85,18 +109,53 @@ async fn mcp(app:App) -> Result<(),String> {
                         Ok(_)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":"Image exceeds 4 MiB; use the local asset path"}]})),
                         Err(e)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":e}]}))
                     };
-                    out.write_all(format!("{response}\n").as_bytes()).await.map_err(|_|"stdout error")?;out.flush().await.map_err(|_|"stdout error")?;continue;
+                    return Some(response);
                 }
                 let r=match name {
                     "provider_list"=>Ok(providers()),"provider_status"=>provider::status().await,"provider_quota"=>provider::quota().await,
-                    "image_generate"=>image(&app,args).await,_=>Err("Unknown tool".into())
+                    "image_generate"=>image(&app,args).await,
+                    "channel_tools"=>app.bridge.call("tools",args).await,
+                    "channel_call"=>bridge_call(&app,args).await,
+                    "job_submit"=>app.jobs.submit(app.clone(),args),
+                    "job_status"=>app.jobs.get(args["id"].as_str().unwrap_or("")),
+                    "job_cancel"=>app.jobs.cancel(args["id"].as_str().unwrap_or("")),
+                    _=>Err("Unknown tool".into())
                 };
-                match r {Ok(x)=>rpc(id,json!({"content":[{"type":"text","text":x.to_string()}],"structuredContent":x})),Err(e)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":e}]}))}
+                match r {
+                    Ok(x) if name=="channel_call" && x["result"]["content"].is_array()=>{
+                        let mut result=x["result"].clone();
+                        // Keep the standard upstream MCP media content; discard nonstandard metadata.
+                        let mut clean=json!({"content":result["content"].take()});
+                        if result["structuredContent"].is_object(){clean["structuredContent"]=result["structuredContent"].take();}
+                        if result["isError"]==true{clean["isError"]=json!(true);}
+                        rpc(id,clean)
+                    },
+                    Ok(x) if name=="job_status"=>rpc(id,json!({"content":[{"type":"text","text":format!("Job {}: {}",x["id"],x["status"])}],"structuredContent":x})),
+                    Ok(x)=>rpc(id,json!({"content":[{"type":"text","text":x.to_string()}],"structuredContent":x})),
+                    Err(e)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":e}]}))
+                }
             },
             _=>json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found"}})
         };
-        out.write_all(format!("{res}\n").as_bytes()).await.map_err(|_|"stdout error")?;out.flush().await.map_err(|_|"stdout error")?;
-    } Ok(())
+    Some(res)
+}
+async fn mcp(app:App)->Result<(),String>{
+    let mut lines=BufReader::new(tokio::io::stdin()).lines();let mut out=tokio::io::stdout();
+    while let Some(line)=lines.next_line().await.map_err(|_|"stdin error")?{
+        let res=match serde_json::from_str::<Value>(&line){
+            Ok(v)=>rpc_message(&app,v).await,
+            Err(_)=>Some(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}))
+        };
+        if let Some(res)=res{out.write_all(format!("{res}\n").as_bytes()).await.map_err(|_|"stdout error")?;out.flush().await.map_err(|_|"stdout error")?;}
+    }
+    Ok(())
+}
+async fn mcp_http(State(s):State<App>,Json(v):Json<Value>)->Response{
+    // Stateless Streamable HTTP: JSON responses, no server-initiated SSE/session IDs.
+    match rpc_message(&s,v).await{
+        Some(r)=>([(header::CACHE_CONTROL,"no-store")],Json(r)).into_response(),
+        None=>StatusCode::ACCEPTED.into_response()
+    }
 }
 #[tokio::main]
 async fn main() -> Result<(),String> {
@@ -108,7 +167,7 @@ async fn main() -> Result<(),String> {
         let s=cmd.status().await.map_err(|_|"Install official Codex CLI first")?;return if s.success(){Ok(())}else{Err("Official client exited with error".into())}
     }
     if !["serve","mcp","status","quota","doctor"].contains(&command.as_str()) {println!("OMNI: serve | mcp | login openai | logout openai | status | quota | doctor | --version");return Ok(())}
-    let app=App{token:Arc::new(String::new()),dir:home()?,gate:Arc::new(tokio::sync::Semaphore::new(1))};
+    let app=App{token:Arc::new(String::new()),dir:home()?,gate:Arc::new(tokio::sync::Semaphore::new(1)),bridge:bridge::Bridge::default(),jobs:jobs::Jobs::default()};
     match command.as_str() {
         "mcp"=>mcp(app).await,
         "status"|"doctor"=>{println!("{}",provider::status().await?);Ok(())},
@@ -118,7 +177,17 @@ async fn main() -> Result<(),String> {
             if token.len()<32 {return Err("Local secret too short".into())}
             let app=App{token:Arc::new(token),..app};
             let router=Router::new()
-                .route("/health",get(||async{Json(json!({"ok":true}))}))
+                 .route("/health",get(||async{Json(json!({"ok":true}))}))
+                .route("/ui",get(ui_page)).route("/ui.js",get(ui_script))
+                .route("/mcp",post(mcp_http))
+                .route("/v1/channels",get(|State(s):State<App>|async move{result(s.bridge.call("channels",json!({})).await).await}))
+                .route("/v1/channels/auth/begin",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("begin",v).await).await}))
+                .route("/v1/channels/auth/status",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("status",v).await).await}))
+                .route("/v1/channels/auth/logout",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("logout",v).await).await}))
+                .route("/v1/channels/tools",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("tools",v).await).await}))
+                .route("/v1/channels/call",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(bridge_call(&s,v).await).await}))
+                .route("/v1/jobs",get(|State(s):State<App>|async move{Json(s.jobs.list())}).post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.jobs.submit(s.clone(),v)).await}))
+                .route("/v1/jobs/{id}",get(|State(s):State<App>,Path(id):Path<String>|async move{result(s.jobs.get(&id)).await}).delete(|State(s):State<App>,Path(id):Path<String>|async move{result(s.jobs.cancel(&id)).await}))
                 .route("/v1/providers",get(||async{Json(providers())}))
                 .route("/v1/auth/status",get(||async{result(provider::status().await).await}))
                 .route("/v1/quota",get(||async{result(provider::quota().await).await}))
