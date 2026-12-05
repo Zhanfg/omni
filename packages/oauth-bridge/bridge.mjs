@@ -58,7 +58,7 @@ export class SessionAuth {
 function clientFor(){return new Client({name:'omni-local',version:'0.1.0-alpha.3'},{logger:quiet})}
 function transportFor(id,auth){
   return new StreamableHTTPClientTransport(new URL(requireChannel(id).url),{
-    authProvider:auth,redirectPolicy:'same-origin',fetch:(input,init)=>fetch(trustedUrl(id,input),{...init,redirect:'error'})
+    authProvider:auth,redirectPolicy:'same-origin',fetch:(input,init)=>{trustedUrl(id,input);return fetch(input,{...init,redirect:'error'})}
   });
 }
 function summary(s){return {channel:s.id,state:s.state,authorization_url:s.state==='awaiting_user'?s.url:undefined,error:s.error}}
@@ -128,13 +128,15 @@ export async function dispatch(q) {
     if(q.allow_credits!==true||!approved(id,q.tool))throw Error('Tool requires explicit local operator allowlist and credit opt-in');
     if(!q.arguments||typeof q.arguments!=='object'||Array.isArray(q.arguments))throw Error('Tool arguments must be an object');
     // No retry here: a timeout may already have spent credits.
-    const r=await s.client.callTool({name:q.tool,arguments:q.arguments},undefined,{timeout:600000});
+    const r=await s.client.callTool({name:q.tool,arguments:q.arguments},{timeout:600000});
     if(JSON.stringify(r).length>8*1024*1024)throw Error('Provider result exceeds bridge response limit');
     return {channel:id,result:r};
   }
   throw Error('Unknown bridge operation');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  // SDK diagnostics must never enter the private JSON-lines transport or log tokens.
+  for(const key of ['log','info','warn','error','debug'])console[key]=()=>{};
   const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
   for await(const line of lines){
     let q;try{

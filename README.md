@@ -19,14 +19,14 @@ Response contains a local asset path and ID. Generation is synchronous in this a
 
 ## MCP
 {"mcpServers":{"omni":{"command":"omni","args":["mcp"]}}}
-Stdio only in alpha. MCP returns local paths and metadata. Not a remote connector.
+Stdio and a local stateless JSON-response HTTP MCP endpoint are available. MCP returns local paths and metadata. Not a remote connector.
 
 ## Distribution
 Proposed package @omni-runtime/cli (scope ownership unverified).
 GitHub Actions compiles, tests and packages native binaries in a public prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
 No npm publishing until the owner authorizes the package and configures OIDC.
 The current alpha npm tarball bundles all tested desktop targets, without install scripts. See [release checklist](docs/RELEASE.md) for preflight, first-time owner authorization and limitations.
-Android, per-platform packages, Grok, image editing, video/audio, job queue, Streamable HTTP and real-account verification remain pending.
+Android, per-platform packages, Grok, provider-specific image editing and video/audio mappings, durable jobs and real-account verification remain pending.
 
 ## Security boundaries
 Only trusted same-user local Agents should launch this process; stdio is not an OS sandbox.
@@ -39,4 +39,7 @@ Apache-2.0. Source, tests and CI are public. Published binaries are accompanied 
 MCP also exposes `asset_read` for images up to 4 MiB, using standard MCP image content. Larger images remain on disk. CI resolves one Cargo lock for all targets and publishes it, target-specific CycloneDX dependency SBOMs and signed GitHub build attestations. Verify extracted executables with `gh attestation verify ./omni -R Zhanfg/omni`. Cargo.lock and the Rust toolchain version are committed; byte-for-byte reproducibility across independent builds is not yet verified.
 
 ## Channel-first roadmap
-See [channel architecture](docs/CHANNELS.md) and the [provider/channel catalog](providers/catalog.json). Catalog entries are discovery metadata, not active integrations. Only the experimental OpenAI Codex adapter is implemented today.
+See [channel architecture](docs/CHANNELS.md) and the [provider/channel catalog](providers/catalog.json). Catalog entries are discovery metadata, not active integrations. The experimental Codex adapter and four official account-login MCP bridge endpoints are implemented; live account testing is pending.
+
+## OAuth channel runtime (alpha.3)
+See [local setup, authorization, Web console and Agent integration](docs/OAUTH.md). Optional Node 20+ bridge, memory-only OAuth credentials, direct provider HTTPS, tool discovery and explicit local tool allowlist. No npm release yet.

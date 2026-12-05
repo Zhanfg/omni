@@ -1,4 +1,4 @@
-import json, os, pathlib, subprocess, tempfile, time, urllib.request, urllib.error, sys, base64
+import json, os, pathlib, subprocess, tempfile, time, urllib.request, urllib.error, sys, base64, shutil
 def req(path, method="GET", data=None, auth=True):
     headers={"Content-Type":"application/json"}
     if auth: headers["Authorization"]="Bearer "+token
@@ -28,6 +28,22 @@ for line in sys.stdin:
 """)
     codex.chmod(0o700)
     env=dict(os.environ,OMNI_HOME=str(root/"data"),OMNI_LOCAL_TOKEN=token,PATH=str(root)+os.pathsep+os.environ["PATH"],OPENAI_API_KEY="mock-not-real")
+    # Mock the local bridge process; no account or vendor endpoint is contacted.
+    bridge=root/"mock-bridge.mjs"
+    bridge.write_text("""import {createInterface} from 'node:readline';
+if(process.env.OMNI_LOCAL_TOKEN)process.exit(2);
+let authorized=false;
+for await(const line of createInterface({input:process.stdin})){
+ const q=JSON.parse(line); let r;
+ if(q.op==='begin'){authorized=true;r={channel:q.channel,state:'authorized'}}
+ else if(q.op==='status'){r={channel:q.channel,state:authorized?'authorized':'not_authorized'}}
+ else if(q.op==='logout'){authorized=false;r={state:'not_authorized'}}
+ else if(q.op==='tools'&&authorized){r={tools:[{name:'mock_generate',inputSchema:{type:'object'}}]}}
+ else if(q.op==='call'&&authorized&&q.allow_credits===true){r={channel:q.channel,result:{content:[{type:'text',text:'mock upstream result'}]}}}
+ else{process.stdout.write(JSON.stringify({id:q.id,ok:false,error:'Not authorized'})+'\\n');continue}
+ process.stdout.write(JSON.stringify({id:q.id,ok:true,result:r})+'\\n');
+}""")
+    if shutil.which("node"):env["OMNI_OAUTH_BRIDGE"]=str(bridge)
     p=subprocess.Popen([binary,"serve"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):
@@ -52,6 +68,16 @@ for line in sys.stdin:
             time.sleep(.1)
         assert job["status"]=="completed",job
         assert job["result"]["channel"]=="openai.codex-app-server"
+        if shutil.which("node"):
+            channel={"channel":"recraft.mcp"}
+            assert json.loads(req("/v1/channels/auth/begin","POST",channel))["state"]=="authorized"
+            assert json.loads(req("/v1/channels/auth/status","POST",channel))["state"]=="authorized"
+            tools=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"channel_tools","arguments":channel}}))
+            assert tools["result"]["structuredContent"]["tools"][0]["name"]=="mock_generate"
+            args=dict(channel,tool="mock_generate",arguments={},allow_credits=True)
+            called=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"channel_call","arguments":args}}))
+            assert called["result"]["content"][0]["text"]=="mock upstream result"
+            assert json.loads(req("/v1/channels/auth/logout","POST",channel))["state"]=="not_authorized"
         assert json.loads(req("/v1/auth/status"))["billing_mode"]=="subscription"
         assert json.loads(req("/v1/quota"))["rateLimits"]["primary"]["usedPercent"]==25
         a=json.loads(req("/v1/images/generations","POST",{"prompt":"test"}))
