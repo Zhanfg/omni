@@ -22,6 +22,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo build --release
+      - name: Local integration tests (mock provider)
+        if: matrix.target == 'linux-x64'
+        run: python3 tests/smoke.py target/release/omni
       - shell: bash
         run: |
           mkdir -p "out/${{ matrix.target }}"
