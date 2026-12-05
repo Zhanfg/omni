@@ -1,0 +1,51 @@
+name: Package and publish (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful Build and test workflow run ID
+        required: true
+      publish:
+        description: Publish to public npm registry (requires owner OIDC setup)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Verify build run and source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion + " " + .head_sha + " " + .path' | grep -Fx "success $GITHUB_SHA .github/workflows/build.yml"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+          path: packages/npm/native
+          merge-multiple: true
+      - name: Pack and smoke test
+        working-directory: packages/npm
+        run: |
+          chmod +x native/linux-*/omni native/darwin-*/omni omni.cjs
+          node omni.cjs --version
+          npm pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: packages/npm/*.tgz
+      - name: Publish via OIDC
+        if: ${{ inputs.publish }}
+        working-directory: packages/npm
+        run: npm publish --access public --provenance=false --tag next

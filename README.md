@@ -1,0 +1,34 @@
+# OMNI
+
+Local-first multimodal REST runtime and stdio MCP adapter. Independent of LW.
+Early alpha: OpenAI Codex App Server adapter; Grok planned. No hosted service,
+cookie extraction, API-key fallback, or telemetry. Codex owns account login.
+Generation is experimental until tested with a real subscription on a user's device.
+
+## Build
+Install stable Rust, then `cargo build --release`. Install the official Codex CLI separately.
+Run `omni login openai` on your **local** device, never on a shared VPS.
+`omni status` and `omni quota` query the official local client.
+
+## REST
+Set OMNI_LOCAL_TOKEN to a securely generated random secret (32+ characters) in your local environment.
+Run `omni serve`. All routes require the local Bearer token. Only 127.0.0.1:18360 is bound; browser Origin headers are denied.
+Endpoints: /health, /v1/providers, /v1/auth/status, /v1/quota, POST /v1/images/generations, /v1/assets/{id}.
+Image request: {"provider":"openai","billing_mode":"subscription","prompt":"A small blue flower"}.
+Response contains a local asset path and ID. Generation is synchronous in this alpha.
+
+## MCP
+{"mcpServers":{"omni":{"command":"omni","args":["mcp"]}}}
+Stdio only in alpha. MCP returns local paths and metadata. Not a remote connector.
+
+## Distribution
+Proposed package @omni-runtime/cli (scope ownership unverified).
+GitHub Actions compiles and tests native binaries; manual release workflow packages them.
+No npm publishing until the owner authorizes the package and configures OIDC.
+The current alpha npm tarball bundles all tested desktop targets, without install scripts.
+Android, per-platform packages, Grok, image editing, video/audio, job queue, Streamable HTTP and real-account verification remain pending.
+
+## Security boundaries
+Only trusted same-user local Agents should launch this process; stdio is not an OS sandbox.
+The upstream Codex CLI maintains its own credential and configuration storage.
+No user credentials belong on the build VPS or in CI. Provider output is not logged.

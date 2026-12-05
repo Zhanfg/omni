@@ -1,0 +1,7 @@
+/target/
+/dist/
+/packages/npm/native/
+/packages/npm/*.tgz
+.env
+.env.*
+*.log

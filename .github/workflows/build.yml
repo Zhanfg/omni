@@ -1,0 +1,33 @@
+name: Build and test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: linux-x64, exe: omni}
+          - {os: ubuntu-24.04-arm, target: linux-arm64, exe: omni}
+          - {os: macos-15-intel, target: darwin-x64, exe: omni}
+          - {os: macos-15, target: darwin-arm64, exe: omni}
+          - {os: windows-latest, target: win32-x64, exe: omni.exe}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build --release
+      - shell: bash
+        run: |
+          mkdir -p "out/${{ matrix.target }}"
+          cp "target/release/${{ matrix.exe }}" "out/${{ matrix.target }}/"
+          "out/${{ matrix.target }}/${{ matrix.exe }}" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: out/

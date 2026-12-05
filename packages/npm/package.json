@@ -1,0 +1,24 @@
+{
+  "name": "@omni-runtime/cli",
+  "version": "0.1.0-alpha.1",
+  "description": "Local multimodal REST runtime and MCP adapter",
+  "bin": {
+    "omni": "omni.cjs"
+  },
+  "files": [
+    "omni.cjs",
+    "native"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zhanfg/omni.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": false
+  },
+  "license": "UNLICENSED"
+}
