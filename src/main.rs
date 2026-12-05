@@ -58,7 +58,7 @@ async fn bridge_call(app:&App,args:Value)->Result<Value,String>{
 async fn ui_page()->Response {
     ([(header::CONTENT_TYPE,"text/html; charset=utf-8"),
       (header::CACHE_CONTROL,"no-store"),
-      (header::CONTENT_SECURITY_POLICY,"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
+      (header::CONTENT_SECURITY_POLICY,"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
       (header::X_CONTENT_TYPE_OPTIONS,"nosniff")],include_str!("../ui/index.html")).into_response()
 }
 async fn ui_script()->Response {
@@ -68,6 +68,10 @@ async fn result(r:Result<Value,String>)->Response { match r { Ok(v)=>Json(v).int
 async fn read_asset(s:&App,id:&str)->Result<(Vec<u8>, &'static str),String>{media::read(&s.dir,id).await}
 async fn asset(State(s):State<App>,Path(id):Path<String>)->Response {
     match read_asset(&s,&id).await {Ok((b,mime))=>([(header::CONTENT_TYPE,mime),(header::X_CONTENT_TYPE_OPTIONS,"nosniff")],b).into_response(),Err(e)=>err(StatusCode::NOT_FOUND,e)}
+}
+async fn asset_import(State(s):State<App>,headers:axum::http::HeaderMap,body:axum::body::Bytes)->Response{
+    let mime=headers.get(header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).unwrap_or("");
+    result(media::save(&s.dir,&body,mime).await).await
 }
 fn rpc(id:Value,r:Value)->Value {json!({"jsonrpc":"2.0","id":id,"result":r})}
 async fn rpc_message(app:&App,v:Value)->Option<Value>{
@@ -186,6 +190,7 @@ async fn main() -> Result<(),String> {
                 .route("/v1/quota",get(||async{result(provider::quota().await).await}))
                 .route("/v1/media/generations",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(route::generate(&s,v).await).await}))
                 .route("/v1/images/generations",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(image(&s,v).await).await}))
+                .route("/v1/assets/import",post(asset_import).layer(axum::extract::DefaultBodyLimit::max(media::MAX_ASSET)))
                 .route("/v1/assets/{id}",get(asset))
                 .layer(middleware::from_fn_with_state(app.clone(),auth)).with_state(app);
             let listener=tokio::net::TcpListener::bind("127.0.0.1:18360").await.map_err(|_|"Cannot bind local port")?;

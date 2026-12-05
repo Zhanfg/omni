@@ -19,12 +19,36 @@ $('status').onclick=safe(async()=>displayAccount(oauth()?await api('/v1/channels
 $('logout').onclick=safe(async()=>{if(!oauth())throw Error('Run omni logout openai in your local terminal');displayAccount(await api('/v1/channels/auth/logout','POST',{channel:channel()}))});
 $('tools').onclick=safe(async()=>show('account',await api('/v1/channels/tools','POST',{channel:channel()})));
 async function submit(kind,request){const v=await api('/v1/jobs','POST',{kind,request});$('jobid').value=v.id;show('jobout',v)}
-$('generate').onclick=safe(()=>submit('image',{prompt:$('prompt').value,channel:'openai.codex-app-server'}));
+$('generate').onclick=safe(async()=>{
+ const request={type:$('kind').value,prompt:$('prompt').value,channel:channel(),billing_mode:oauth()?'account_credits':'subscription'};
+ if(oauth()){if(!$('mappedcredits').checked)throw Error('Confirm account credits');request.allow_credits=true}
+ if($('ratio').value.trim())request.aspect_ratio=$('ratio').value.trim();
+ if($('duration').value)request.duration=Number($('duration').value);
+ await submit('media',request);$('mappedcredits').checked=false;
+});
 $('call').onclick=safe(async()=>{if(!$('credits').checked)throw Error('Confirm account credits before submitting');await submit('channel_tool',{channel:channel(),tool:$('tool').value,arguments:JSON.parse($('args').value),allow_credits:true});$('credits').checked=false;});
 $('jobs').onclick=safe(async()=>show('jobout',await api('/v1/jobs')));
+async function preview(id){
+ if(previewUrl)URL.revokeObjectURL(previewUrl);
+ for(const key of ['preview','video','audio','download']){$(key).hidden=true;$(key).removeAttribute(key==='download'?'href':'src')}
+ const r=await fetch('/v1/assets/'+encodeURIComponent(id),{headers:{Authorization:'Bearer '+$('token').value},cache:'no-store'});
+ if(!r.ok)throw Error('Asset unavailable');
+ const b=await r.blob();previewUrl=URL.createObjectURL(b);
+ const key=b.type.startsWith('image/')?'preview':b.type.startsWith('video/')?'video':b.type.startsWith('audio/')?'audio':null;
+ if(key){$(key).src=previewUrl;$(key).hidden=false}
+ $('download').href=previewUrl;$('download').download=id;$('download').hidden=false;
+}
+$('assetpreview').onclick=safe(()=>preview($('assetid').value.trim()));
+$('import').onclick=safe(async()=>{
+ const f=$('localfile').files[0];
+ if(!f||!f.type||f.size>36*1024*1024)throw Error('Select a supported local media file under 36 MiB');
+ const r=await fetch('/v1/assets/import',{method:'POST',headers:{Authorization:'Bearer '+$('token').value,'Content-Type':f.type},body:f,cache:'no-store'});
+ const v=await r.json();if(!r.ok)throw Error(v.error||'Import failed');
+ show('jobout',v);$('assetid').value=v.id;await preview(v.id);
+});
 $('detail').onclick=safe(async()=>{
  const v=await api('/v1/jobs/'+encodeURIComponent($('jobid').value));show('jobout',v);
- if(previewUrl)URL.revokeObjectURL(previewUrl);$('preview').hidden=true;
- if(v.status==='completed'&&v.kind==='image'&&v.result?.id){const r=await fetch('/v1/assets/'+encodeURIComponent(v.result.id),{headers:{Authorization:'Bearer '+$('token').value},cache:'no-store'});if(r.ok){previewUrl=URL.createObjectURL(await r.blob());$('preview').src=previewUrl;$('preview').hidden=false}}
+ const id=v.result?.id||v.result?.assets?.[0]?.id;
+ if(v.status==='completed'&&id){$('assetid').value=id;await preview(id)}
 });
 $('cancel').onclick=safe(async()=>show('jobout',await api('/v1/jobs/'+encodeURIComponent($('jobid').value),'DELETE')));

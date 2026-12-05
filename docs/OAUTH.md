@@ -95,3 +95,6 @@ Logout forgets local state, not necessarily the upstream grant; use the vendor's
 account settings to revoke authorization. Multi-account persistent encrypted
 storage, provider-specific quotas/quotes and live generation tests remain pending.
 The bridge is bundled in the alpha.4 npm CLI tarball; raw native binaries can still run without Node. OAuth sessions remain in memory only.
+
+## Manual web handoff
+The local console also supports explicit file selection and authenticated POST /v1/assets/import (raw supported media bytes, matching Content-Type, max 36 MiB). This is a user-driven import, not programmatic generation via a consumer web account. Preview uses local blob URLs; no automatic upstream downloads.

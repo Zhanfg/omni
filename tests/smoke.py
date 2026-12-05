@@ -56,6 +56,16 @@ for await(const line of createInterface({input:process.stdin})){
         for bad in [{"prompt":"test","provider":"grok"},{"prompt":"test","provider":123},{"prompt":"test","billing_mode":"api"}]:
             try: req("/v1/images/generations","POST",bad); raise AssertionError("Invalid provider/billing accepted")
             except urllib.error.HTTPError as e: assert e.code==400
+        raw=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII=")
+        def import_asset(data,mime,auth=True):
+            headers={"Content-Type":mime}
+            if auth:headers["Authorization"]="Bearer "+token
+            with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:18360/v1/assets/import",data=data,headers=headers,method="POST"),timeout=10) as f:return json.load(f)
+        imported=import_asset(raw,"image/png")
+        assert req("/v1/assets/"+imported["id"])==raw
+        for data,mime,auth,status in [(b"<html/>","image/png",True,400),(raw,"image/png",False,401)]:
+            try: import_asset(data,mime,auth);raise AssertionError("Invalid import allowed")
+            except urllib.error.HTTPError as e:assert e.code==status
         assert b"OMNI" in req("/ui",auth=False)
         assert b"fetch" in req("/ui.js",auth=False)
         http_init=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":11,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}))
