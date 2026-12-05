@@ -12,8 +12,8 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: "1.100.1"
       - name: Resolve dependencies once
@@ -40,8 +40,8 @@ jobs:
           - {os: windows-latest, target: win32-x64, exe: omni.exe}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: "1.100.1"
       - run: cargo test --locked
@@ -58,11 +58,11 @@ jobs:
         shell: bash
         run: python scripts/sbom.py "${{ matrix.target }}.cdx.json"
       - name: Attest executable provenance
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: out/${{ matrix.target }}/${{ matrix.exe }}
       - name: Attest executable dependency SBOM
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: out/${{ matrix.target }}/${{ matrix.exe }}
           sbom-path: ${{ matrix.target }}.cdx.json
@@ -77,8 +77,8 @@ jobs:
     needs: native
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
       - name: Package and smoke test
@@ -105,6 +105,23 @@ jobs:
           "$tmp/node_modules/.bin/omni" --version
           python3 tests/smoke.py "$tmp/node_modules/@omni-runtime/cli/native/linux-x64/omni"
       - name: Attest npm package provenance
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: packages/npm/*.tgz
+      - name: Verify package attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify packages/npm/*.tgz --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Test exact Bun package
+        shell: bash
+        run: |
+          archive="$(realpath packages/npm/*.tgz)"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cd "$tmp"
+          printf '{"name":"omni-bun-smoke","private":true,"version":"0.0.0"}' > package.json
+          bun add --ignore-scripts "$archive"
+          ./node_modules/.bin/omni --version
+      - name: npm publish dry run only
+        run: npm publish packages/npm/*.tgz --dry-run --access public --tag next

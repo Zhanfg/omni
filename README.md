@@ -25,7 +25,7 @@ Stdio only in alpha. MCP returns local paths and metadata. Not a remote connecto
 Proposed package @omni-runtime/cli (scope ownership unverified).
 GitHub Actions compiles, tests and packages native binaries in a public prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
 No npm publishing until the owner authorizes the package and configures OIDC.
-The current alpha npm tarball bundles all tested desktop targets, without install scripts.
+The current alpha npm tarball bundles all tested desktop targets, without install scripts. See [release checklist](docs/RELEASE.md) for preflight, first-time owner authorization and limitations.
 Android, per-platform packages, Grok, image editing, video/audio, job queue, Streamable HTTP and real-account verification remain pending.
 
 ## Security boundaries
