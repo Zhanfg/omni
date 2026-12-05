@@ -18,7 +18,7 @@ fn home() -> Result<PathBuf,String> {
     Ok(p)
 }
 async fn image(app: &App, v: Value) -> Result<Value,String> {
-    if v["provider"].as_str().unwrap_or("openai") != "openai" || v["billing_mode"].as_str().unwrap_or("subscription") != "subscription" { return Err("Unsupported provider or billing mode".into()); }
+    if v.get("provider").is_some_and(|x|x.as_str()!=Some("openai")) || v.get("billing_mode").is_some_and(|x|x.as_str()!=Some("subscription")) { return Err("Unsupported provider or billing mode".into()); }
     let prompt = v["prompt"].as_str().ok_or("prompt required")?;
     let _permit = app.gate.try_acquire().map_err(|_|"Another generation is running")?;
     let (bytes,mime) = provider::generate(prompt).await?;
@@ -26,13 +26,17 @@ async fn image(app: &App, v: Value) -> Result<Value,String> {
     let ext = match mime { "image/png"=>"png", "image/jpeg"=>"jpg", _=>"webp" };
     let name = format!("{id}.{ext}");
     let path = app.dir.join(&name);
-    tokio::fs::write(&path, &bytes).await.map_err(|_|"Cannot write image")?;
+    let mut opts=tokio::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)] { opts.mode(0o600); }
+    let mut file=opts.open(&path).await.map_err(|_|"Cannot create image")?;
+    file.write_all(&bytes).await.map_err(|_|"Cannot write image")?;
     Ok(json!({"id":name,"mime_type":mime,"path":path,"bytes":bytes.len(),"billing_mode":"subscription","provider":"openai"}))
 }
 async fn auth(State(s): State<App>, request: Request, next: Next) -> Response {
     if request.headers().contains_key(header::ORIGIN) { return err(StatusCode::FORBIDDEN,"Browser origin denied"); }
     let host = request.headers().get(header::HOST).and_then(|x|x.to_str().ok()).unwrap_or("");
-    if !host.starts_with("127.0.0.1:") { return err(StatusCode::FORBIDDEN,"Loopback host required"); }
+    if host != "127.0.0.1:18360" { return err(StatusCode::FORBIDDEN,"Loopback host required"); }
     let expected = format!("Bearer {}",s.token);
     if request.headers().get(header::AUTHORIZATION).and_then(|x|x.to_str().ok()) != Some(expected.as_str()) { return err(StatusCode::UNAUTHORIZED,"Local bearer token required"); }
     next.run(request).await

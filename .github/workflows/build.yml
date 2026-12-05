@@ -1,6 +1,7 @@
 name: Build and test
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: Resolve dependencies once
         run: |
           test -f Cargo.lock
@@ -38,12 +41,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
-      - name: Fetch shared dependency lock
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern Cargo.lock --clobber
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - run: cargo test --locked
       - run: cargo build --release --locked
       - name: Local integration tests (mock provider)
@@ -96,6 +96,14 @@ jobs:
           cp ./*.tgz /tmp/omni-pack/
           (cd /tmp/omni-pack && sha256sum *.tar.gz *.tgz *.cdx.json Cargo.lock RUST_VERSION.txt > SHA256SUMS)
           gh release upload "build-$GITHUB_SHA" ./*.tgz /tmp/omni-pack/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Test exact npm package offline
+        shell: bash
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$tmp" packages/npm/*.tgz
+          "$tmp/node_modules/.bin/omni" --version
+          python3 tests/smoke.py "$tmp/node_modules/@omni-runtime/cli/native/linux-x64/omni"
       - name: Attest npm package provenance
         uses: actions/attest@v4
         with:

@@ -9,7 +9,7 @@ impl Codex {
         let work = std::env::temp_dir();
         let mut cmd = Command::new("codex");
         cmd.args(["app-server", "-c", "model_provider=\"openai\""])
-            .current_dir(work).env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY")
+            .current_dir(work).env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY").env_remove("OMNI_LOCAL_TOKEN")
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
         let mut child = cmd.spawn().map_err(|_| "Install the official Codex CLI first".to_string())?;
         let input = child.stdin.take().ok_or("No stdin")?;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Emit a CycloneDX 1.5 dependency SBOM from locked Cargo metadata."""
-import json, pathlib, subprocess, sys
+import json, pathlib, subprocess, sys, uuid
 from urllib.parse import quote
 
 target=next(x.split(': ',1)[1] for x in subprocess.check_output(['rustc','-vV'],text=True).splitlines() if x.startswith('host: '))
@@ -13,7 +13,7 @@ def component(p):
     if p.get('license'): c['licenses']=[{'expression':p['license']}]
     return c
 # Include the resolved graph, including build and development dependencies.
-data={'bomFormat':'CycloneDX','specVersion':'1.5','version':1,
+data={'$schema':'http://cyclonedx.org/schema/bom-1.5.schema.json','bomFormat':'CycloneDX','specVersion':'1.5','serialNumber':'urn:uuid:'+str(uuid.uuid4()),'version':1,
       'metadata':{'component':component(packages[root]),'properties':[{'name':'omni:target','value':target},{'name':'omni:scope','value':'resolved Cargo dependency graph including build/dev dependencies'}]},
       'components':[component(packages[i]) for i in sorted(nodes) if i!=root],
       'dependencies':[{'ref':i,'dependsOn':sorted(n['dependencies'])} for i,n in sorted(nodes.items())]}

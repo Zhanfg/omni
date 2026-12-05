@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as d:
     codex.write_text("""#!/usr/bin/env python3
 import json,sys,os,base64
 assert "OPENAI_API_KEY" not in os.environ
+assert "OMNI_LOCAL_TOKEN" not in os.environ
 def send(x): print(json.dumps(x),flush=True)
 for line in sys.stdin:
     q=json.loads(line); m=q.get("method"); i=q.get("id")
@@ -35,6 +36,9 @@ for line in sys.stdin:
         else: raise RuntimeError("REST unavailable")
         try: req("/health",auth=False); raise AssertionError("Unauthorized access accepted")
         except urllib.error.HTTPError as e: assert e.code==401
+        for bad in [{"prompt":"test","provider":"grok"},{"prompt":"test","provider":123},{"prompt":"test","billing_mode":"api"}]:
+            try: req("/v1/images/generations","POST",bad); raise AssertionError("Invalid provider/billing accepted")
+            except urllib.error.HTTPError as e: assert e.code==400
         assert json.loads(req("/v1/auth/status"))["billing_mode"]=="subscription"
         assert json.loads(req("/v1/quota"))["rateLimits"]["primary"]["usedPercent"]==25
         a=json.loads(req("/v1/images/generations","POST",{"prompt":"test"}))
