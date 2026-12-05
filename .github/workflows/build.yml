@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - name: Resolve dependencies once
         run: |
-          test -f Cargo.lock || cargo generate-lockfile
+          test -f Cargo.lock
           rustc --version > RUST_VERSION.txt
       - name: Create public prerelease for tested binaries
         env:
@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
       - name: Fetch shared dependency lock
         shell: bash
         env:
