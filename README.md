@@ -35,3 +35,5 @@ No user credentials belong on the build VPS or in CI. Provider output is not log
 
 ## License and auditability
 Apache-2.0. Source, tests and CI are public. Published binaries are accompanied by SHA-256 checksums; release builds remain experimental until real-account verification. See [SECURITY.md](SECURITY.md). Never commit credentials, generated private media or local configuration.
+
+MCP also exposes `asset_read` for images up to 4 MiB, using standard MCP image content. Larger images remain on disk. CI resolves one Cargo lock for all targets and publishes it, target-specific CycloneDX dependency SBOMs and signed GitHub build attestations. Verify extracted executables with `gh attestation verify ./omni -R Zhanfg/omni`. Lockfile is not yet committed; byte-for-byte reproducibility is not claimed.

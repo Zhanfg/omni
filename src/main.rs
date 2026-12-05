@@ -38,13 +38,18 @@ async fn auth(State(s): State<App>, request: Request, next: Next) -> Response {
     next.run(request).await
 }
 async fn result(r:Result<Value,String>)->Response { match r { Ok(v)=>Json(v).into_response(), Err(e)=>err(StatusCode::BAD_REQUEST,e) } }
-async fn asset(State(s):State<App>,Path(id):Path<String>)->Response {
-    let Some((uuid,ext))=id.split_once('.') else {return err(StatusCode::NOT_FOUND,"Unknown asset")};
-    if Uuid::parse_str(uuid).is_err() {return err(StatusCode::NOT_FOUND,"Unknown asset")}
-    let mime=match ext {"png"=>"image/png","jpg"=>"image/jpeg","webp"=>"image/webp",_=>return err(StatusCode::NOT_FOUND,"Unknown asset")};
+async fn read_asset(s:&App,id:&str)->Result<(Vec<u8>, &'static str),String> {
+    let (uuid,ext)=id.split_once('.').ok_or("Unknown asset")?;
+    Uuid::parse_str(uuid).map_err(|_|"Unknown asset")?;
+    let mime=match ext {"png"=>"image/png","jpg"=>"image/jpeg","webp"=>"image/webp",_=>return Err("Unknown asset".into())};
     let p=s.dir.join(id);
-    if tokio::fs::symlink_metadata(&p).await.map(|m|!m.is_file()).unwrap_or(true) { return err(StatusCode::NOT_FOUND,"Unknown asset"); }
-    match tokio::fs::read(p).await {Ok(b)=>([(header::CONTENT_TYPE,mime)],b).into_response(),Err(_)=>err(StatusCode::NOT_FOUND,"Unknown asset")}
+    let meta=tokio::fs::symlink_metadata(&p).await.map_err(|_|"Unknown asset")?;
+    if !meta.is_file() || meta.len()>36*1024*1024 {return Err("Unknown or oversized asset".into());}
+    let bytes=tokio::fs::read(p).await.map_err(|_|"Unknown asset")?;
+    Ok((bytes,mime))
+}
+async fn asset(State(s):State<App>,Path(id):Path<String>)->Response {
+    match read_asset(&s,&id).await {Ok((b,mime))=>([(header::CONTENT_TYPE,mime)],b).into_response(),Err(e)=>err(StatusCode::NOT_FOUND,e)}
 }
 fn rpc(id:Value,r:Value)->Value {json!({"jsonrpc":"2.0","id":id,"result":r})}
 async fn mcp(app:App) -> Result<(),String> {
@@ -59,11 +64,24 @@ async fn mcp(app:App) -> Result<(),String> {
                 {"name":"provider_list","description":"List local provider adapters","inputSchema":{"type":"object"}},
                 {"name":"provider_status","description":"Check ChatGPT subscription status","inputSchema":{"type":"object"}},
                 {"name":"provider_quota","description":"Read Codex rate limits","inputSchema":{"type":"object"}},
+                {"name":"asset_read","description":"Read an existing image asset up to 4 MiB as MCP image content","inputSchema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}},
                 {"name":"image_generate","description":"Generate one image using signed-in ChatGPT subscription (experimental)","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"provider":{"type":"string","enum":["openai"]}},"required":["prompt"]}}
             ]})),
             "tools/call"=>{
                 let args=v["params"]["arguments"].clone();
-                let r=match v["params"]["name"].as_str().unwrap_or("") {
+                let name=v["params"]["name"].as_str().unwrap_or("");
+                if name=="asset_read" {
+                    let response=match read_asset(&app,args["id"].as_str().unwrap_or("")).await {
+                        Ok((b,mime)) if b.len()<=4*1024*1024=>{
+                            use base64::{Engine,engine::general_purpose::STANDARD};
+                            rpc(id,json!({"content":[{"type":"image","data":STANDARD.encode(b),"mimeType":mime}]}))
+                        },
+                        Ok(_)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":"Image exceeds 4 MiB; use the local asset path"}]})),
+                        Err(e)=>rpc(id,json!({"isError":true,"content":[{"type":"text","text":e}]}))
+                    };
+                    out.write_all(format!("{response}\n").as_bytes()).await.map_err(|_|"stdout error")?;out.flush().await.map_err(|_|"stdout error")?;continue;
+                }
+                let r=match name {
                     "provider_list"=>Ok(providers()),"provider_status"=>provider::status().await,"provider_quota"=>provider::quota().await,
                     "image_generate"=>image(&app,args).await,_=>Err("Unknown tool".into())
                 };

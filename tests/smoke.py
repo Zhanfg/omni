@@ -44,6 +44,9 @@ for line in sys.stdin:
         p.terminate(); p.wait(timeout=10)
     m=subprocess.run([binary,"mcp"],input='{"jsonrpc":"2.0","id":1,"method":"initialize"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"provider_status"}}\n',text=True,capture_output=True,env=env,timeout=20,check=True)
     results=[json.loads(line) for line in m.stdout.splitlines()]
+    r=subprocess.run([binary,"mcp"],input=json.dumps({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"asset_read","arguments":{"id":a["id"]}}})+"\n",text=True,capture_output=True,env=env,timeout=20,check=True)
+    item=json.loads(r.stdout)["result"]["content"][0]
+    assert item["type"]=="image" and base64.b64decode(item["data"]).startswith(b"\x89PNG")
     assert results[0]["result"]["serverInfo"]["name"]=="omni"
     assert any(x["name"]=="image_generate" for x in results[1]["result"]["tools"])
     assert results[2]["result"]["structuredContent"]["billing_mode"]=="subscription"

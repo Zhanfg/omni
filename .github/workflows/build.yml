@@ -4,16 +4,26 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve dependencies once
+        run: |
+          test -f Cargo.lock || cargo generate-lockfile
+          rustc --version > RUST_VERSION.txt
       - name: Create public prerelease for tested binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="build-$GITHUB_SHA"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OMNI alpha build $GITHUB_SHA" --notes "Public experimental CI build; real provider account tests pending."
+          gh release upload "$tag" Cargo.lock RUST_VERSION.txt --repo "$GITHUB_REPOSITORY" --clobber
   native:
     needs: prepare
     strategy:
@@ -29,8 +39,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test
-      - run: cargo build --release
+      - name: Fetch shared dependency lock
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern Cargo.lock --clobber
+      - run: cargo test --locked
+      - run: cargo build --release --locked
       - name: Local integration tests (mock provider)
         if: matrix.target == 'linux-x64'
         run: python3 tests/smoke.py target/release/omni
@@ -39,13 +54,25 @@ jobs:
           mkdir -p "out/${{ matrix.target }}"
           cp "target/release/${{ matrix.exe }}" "out/${{ matrix.target }}/"
           "out/${{ matrix.target }}/${{ matrix.exe }}" --version
+      - name: Generate dependency SBOM
+        shell: bash
+        run: python scripts/sbom.py "${{ matrix.target }}.cdx.json"
+      - name: Attest executable provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: out/${{ matrix.target }}/${{ matrix.exe }}
+      - name: Attest executable dependency SBOM
+        uses: actions/attest@v4
+        with:
+          subject-path: out/${{ matrix.target }}/${{ matrix.exe }}
+          sbom-path: ${{ matrix.target }}.cdx.json
       - name: Upload binary to public release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -czf "${{ matrix.target }}.tar.gz" -C out "${{ matrix.target }}"
-          gh release upload "build-$GITHUB_SHA" "${{ matrix.target }}.tar.gz" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "build-$GITHUB_SHA" "${{ matrix.target }}.tar.gz" "${{ matrix.target }}.cdx.json" --repo "$GITHUB_REPOSITORY" --clobber
   package:
     needs: native
     runs-on: ubuntu-latest
@@ -59,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p packages/npm/native /tmp/omni-pack
-          gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --dir /tmp/omni-pack
+          gh release download "build-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --pattern '*.tar.gz' --pattern '*.cdx.json' --pattern Cargo.lock --pattern RUST_VERSION.txt --dir /tmp/omni-pack
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             tar -xzf "/tmp/omni-pack/$target.tar.gz" -C packages/npm/native
           done
@@ -67,5 +94,9 @@ jobs:
           node omni.cjs --version
           npm pack
           cp ./*.tgz /tmp/omni-pack/
-          (cd /tmp/omni-pack && sha256sum *.tar.gz *.tgz > SHA256SUMS)
+          (cd /tmp/omni-pack && sha256sum *.tar.gz *.tgz *.cdx.json Cargo.lock RUST_VERSION.txt > SHA256SUMS)
           gh release upload "build-$GITHUB_SHA" ./*.tgz /tmp/omni-pack/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Attest npm package provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: packages/npm/*.tgz
