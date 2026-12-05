@@ -1,6 +1,6 @@
 # OMNI
 
-Local-first multimodal REST runtime and stdio MCP adapter. Independent of LW.
+Local-first multimodal REST runtime and stdio MCP adapter.
 Early alpha: OpenAI Codex App Server adapter; Grok planned. No hosted service,
 cookie extraction, API-key fallback, or telemetry. Codex owns account login.
 Generation is experimental until tested with a real subscription on a user's device.
@@ -23,7 +23,7 @@ Stdio only in alpha. MCP returns local paths and metadata. Not a remote connecto
 
 ## Distribution
 Proposed package @omni-runtime/cli (scope ownership unverified).
-GitHub Actions compiles, tests and packages native binaries in a private prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
+GitHub Actions compiles, tests and packages native binaries in a public prerelease. No Actions artifact storage is required. The manual publishing workflow verifies the source revision and successful build before npm publishing.
 No npm publishing until the owner authorizes the package and configures OIDC.
 The current alpha npm tarball bundles all tested desktop targets, without install scripts.
 Android, per-platform packages, Grok, image editing, video/audio, job queue, Streamable HTTP and real-account verification remain pending.
@@ -32,3 +32,6 @@ Android, per-platform packages, Grok, image editing, video/audio, job queue, Str
 Only trusted same-user local Agents should launch this process; stdio is not an OS sandbox.
 The upstream Codex CLI maintains its own credential and configuration storage.
 No user credentials belong on the build VPS or in CI. Provider output is not logged.
+
+## License and auditability
+Apache-2.0. Source, tests and CI are public. Published binaries are accompanied by SHA-256 checksums; release builds remain experimental until real-account verification. See [SECURITY.md](SECURITY.md). Never commit credentials, generated private media or local configuration.

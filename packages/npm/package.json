@@ -7,7 +7,9 @@
   },
   "files": [
     "omni.cjs",
-    "native"
+    "native",
+    "LICENSE",
+    "README.md"
   ],
   "engines": {
     "node": ">=18"
@@ -18,7 +20,7 @@
   },
   "publishConfig": {
     "access": "public",
-    "provenance": false
+    "provenance": true
   },
-  "license": "UNLICENSED"
+  "license": "Apache-2.0"
 }

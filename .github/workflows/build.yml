@@ -8,12 +8,12 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
-      - name: Create private prerelease for tested binaries
+      - name: Create public prerelease for tested binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="build-$GITHUB_SHA"
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OMNI alpha build $GITHUB_SHA" --notes "Internal CI build; real provider account tests pending."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "OMNI alpha build $GITHUB_SHA" --notes "Public experimental CI build; real provider account tests pending."
   native:
     needs: prepare
     strategy:
@@ -39,7 +39,7 @@ jobs:
           mkdir -p "out/${{ matrix.target }}"
           cp "target/release/${{ matrix.exe }}" "out/${{ matrix.target }}/"
           "out/${{ matrix.target }}/${{ matrix.exe }}" --version
-      - name: Upload binary to private release
+      - name: Upload binary to public release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,4 +66,6 @@ jobs:
           cd packages/npm
           node omni.cjs --version
           npm pack
-          gh release upload "build-$GITHUB_SHA" ./*.tgz --repo "$GITHUB_REPOSITORY" --clobber
+          cp ./*.tgz /tmp/omni-pack/
+          (cd /tmp/omni-pack && sha256sum *.tar.gz *.tgz > SHA256SUMS)
+          gh release upload "build-$GITHUB_SHA" ./*.tgz /tmp/omni-pack/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber

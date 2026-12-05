@@ -29,7 +29,7 @@ jobs:
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion + " " + .head_sha + " " + .path' | grep -Fx "success $GITHUB_SHA .github/workflows/build.yml"
-      - name: Download verified private release binaries
+      - name: Download verified public release binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,4 +46,4 @@ jobs:
       - name: Publish via OIDC
         if: ${{ inputs.publish }}
         working-directory: packages/npm
-        run: npm publish --access public --provenance=false --tag next
+        run: npm publish --access public --provenance --tag next
