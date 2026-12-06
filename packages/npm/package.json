@@ -1,6 +1,6 @@
 {
   "name": "@omni-runtime/cli",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Local multimodal REST runtime and MCP adapter",
   "bin": {
     "omni": "omni.cjs"
@@ -11,7 +11,8 @@
     "LICENSE",
     "README.md",
     "bridge.mjs",
-    "bridge-dependencies.cdx.json"
+    "bridge-dependencies.cdx.json",
+    "vault.mjs"
   ],
   "engines": {
     "node": ">=20"

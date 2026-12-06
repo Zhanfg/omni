@@ -189,6 +189,7 @@ async fn main() -> Result<(),String> {
                 .route("/v1/cli/status",post(|Json(v):Json<Value>|async move{result(cli::status(v["provider"].as_str().unwrap_or("")).await).await}))
                 .route("/v1/channels",get(|State(s):State<App>|async move{result(s.bridge.call("channels",json!({})).await).await}))
                 .route("/v1/channels/auth/begin",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("begin",v).await).await}))
+                .route("/v1/channels/auth/restore",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("restore",v).await).await}))
                 .route("/v1/channels/auth/status",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("status",v).await).await}))
                 .route("/v1/channels/auth/logout",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("logout",v).await).await}))
                 .route("/v1/channels/tools",post(|State(s):State<App>,Json(v):Json<Value>|async move{result(s.bridge.call("tools",v).await).await}))

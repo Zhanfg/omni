@@ -17,3 +17,6 @@ node_modules/
 
 /packages/npm/bridge.mjs
 /packages/npm/bridge-dependencies.cdx.json
+
+/packages/npm/vault.mjs
+/oauth-vault/

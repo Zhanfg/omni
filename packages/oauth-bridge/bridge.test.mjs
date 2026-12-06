@@ -26,3 +26,20 @@ test('explicit account aliases and status isolation',async()=>{
   assert.equal(v.account,'studio-2');assert.equal(v.state,'not_authorized');
   await assert.rejects(()=>dispatch({op:'call',channel:'recraft.mcp',account:'studio-2',tool:'generate',allow_credits:true,arguments:{}}));
 });
+
+test('restored credentials remain scoped to issuer and endpoint',()=>{
+ const a=new SessionAuth('recraft.mcp','http://127.0.0.1:1234/callback',()=>{});
+ const ctx={issuer:'https://recraft.ai'};
+ a.saveClientInformation({client_id:'mock-only'},ctx);
+ a.saveTokens({access_token:'mock-only-token'},ctx);
+ const snapshot=a.snapshot();
+ const b=new SessionAuth('recraft.mcp',snapshot.redirectUrl,()=>{});
+ b.restore(snapshot);
+ assert.deepEqual(b.tokens(ctx),{access_token:'mock-only-token'});
+ assert.equal(b.tokens({issuer:'https://evil.test'}),undefined);
+ assert.throws(()=>b.restore({...snapshot,endpoint:'https://evil.test/mcp'}));
+ assert.throws(()=>b.restore({...snapshot,redirectUrl:'https://evil.test/callback'}));
+ assert.throws(()=>b.saveTokens({access_token:'mock-other'},{issuer:'https://other.recraft.ai'}));
+ b.invalidateCredentials('all');
+ assert.throws(()=>b.snapshot());
+});

@@ -19,6 +19,7 @@ const cliProvider=()=>channel()==='grok.build'?'grok':'openai';
 $('load').onclick=safe(async()=>{show('catalog',await api('/v1/providers'));$('notice').textContent='Local service connected.';});
 $('login').onclick=safe(async()=>{if(!oauth())throw Error('Run omni login '+cliProvider()+' in your local terminal');displayAccount(await api('/v1/channels/auth/begin','POST',selection()))});
 $('status').onclick=safe(async()=>displayAccount(oauth()?await api('/v1/channels/auth/status','POST',selection()):await api('/v1/cli/status','POST',{provider:cliProvider()})));
+$('restore').onclick=safe(async()=>{if(!oauth())throw Error('Official CLI manages its own credentials');displayAccount(await api('/v1/channels/auth/restore','POST',selection()))});
 $('logout').onclick=safe(async()=>{if(!oauth())throw Error('Run omni logout '+cliProvider()+' in your local terminal');displayAccount(await api('/v1/channels/auth/logout','POST',selection()))});
 $('tools').onclick=safe(async()=>show('account',await api('/v1/channels/tools','POST',selection())));
 async function submit(kind,request){const v=await api('/v1/jobs','POST',{kind,request});$('jobid').value=v.id;show('jobout',v)}

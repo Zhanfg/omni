@@ -41,9 +41,11 @@ MCP also exposes `asset_read` for images up to 4 MiB, using standard MCP image c
 ## Channel-first roadmap
 See [channel architecture](docs/CHANNELS.md) and the [provider/channel catalog](providers/catalog.json). Catalog entries are discovery metadata, not active integrations. The experimental Codex adapter and four official account-login MCP bridge endpoints are implemented; live account testing is pending.
 
-## OAuth channel runtime (alpha.5)
-See [local setup, authorization, Web console and Agent integration](docs/OAUTH.md). Bundled Node 20+ bridge in npm package, memory-only OAuth credentials, direct provider HTTPS, tool discovery and explicit local tool allowlist. No npm release yet.
+## OAuth channel runtime (alpha.6)
+See [local setup, authorization, Web console and Agent integration](docs/OAUTH.md). Bundled Node 20+ bridge in npm package, memory-only OAuth credentials by default, direct provider HTTPS, tool discovery and explicit local tool allowlist. No npm release yet.
 
 The experimental unified media endpoint supports operator-configured tool mappings and local inline image/audio/video asset materialization. It does not imply that every catalog platform has an active integration.
 
 Alpha.5 adds isolated named OAuth account sessions, official Grok CLI login/status handoff and sanitized restart-safe REST job history. See docs/OAUTH.md for limitations.
+
+Alpha.6 introduces optional passphrase-encrypted OAuth session persistence and explicit restore. It is not an OS keychain integration.

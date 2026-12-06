@@ -91,7 +91,7 @@ REST jobs are serial, with at most 16 active entries and 64 retained records. Sa
 charges cannot be undone; running cancellation is not implemented. OAuth
 credentials are memory-only inside a child process, isolated per channel.
 Logout forgets local state, not necessarily the upstream grant; use the vendor's
-account settings to revoke authorization. Named OAuth account sessions are isolated in memory; persistent OS keychain storage, provider-specific quotas/quotes and live generation tests remain pending.
+account settings to revoke authorization. Named OAuth account sessions are isolated. Optional encrypted file storage is available; OS keychain storage, provider-specific quotas/quotes and live generation tests remain pending.
 The bridge is bundled in the alpha.4 npm CLI tarball; raw native binaries can still run without Node. OAuth sessions remain in memory only.
 
 ## Manual web handoff
@@ -106,8 +106,7 @@ logout, tools, channel_call or media_generate requests. Omission selects
 "default". Up to eight sessions per OAuth channel can coexist. The WebUI exposes
 an alias input. The alias is local metadata, not a verified provider identity;
 select the correct account at the official authorization page. No automatic
-account rotation or quota pooling. Credentials remain in memory only; after
-restart all accounts must authenticate again.
+account rotation or quota pooling. Credentials remain in memory by default. Optional encrypted persistence is described below.
 
 ## Official Grok CLI authorization
 
@@ -126,3 +125,32 @@ subscription-only billing. Automatic Grok image/video generation remains disable
 
 References: https://docs.grok.com/build/cli/reference and
 https://docs.grok.com/build/cli/headless-scripting.
+
+
+## Optional encrypted OAuth vault (alpha.6)
+
+Default: memory-only sessions, no disk credential records. To opt in, supply
+OMNI_VAULT_PASSPHRASE to your local OMNI process using your own trusted secret
+injection mechanism. Use a strong unique passphrase of at least 16 characters;
+never put it in a command line, Git, shared terminal history, CI, or the local
+web page. Do not set this on the build VPS. This is not an OS keyring.
+
+The vault uses scrypt (N=32768, r=8, p=1) and AES-256-GCM, fresh random salt
+and nonce per write, with authenticated channel/account binding. It stores
+OAuth client registration, issuer, callback metadata and tokens as ciphertext
+under OMNI_HOME/oauth-vault. Unix directory/file permissions are 0700/0600;
+on Windows use a user-private OMNI_HOME with appropriate ACLs. Protect the
+device and process environment: same-user malware, debuggers or administrators
+may still access live secrets. No plaintext credential file, token export,
+or remote storage. Losing the passphrase means reauthorization is required.
+
+Successful authorization saves the encrypted session, and token updates refresh
+the record. After restart, select the same channel and account alias and click
+Restore saved OAuth session, or POST /v1/channels/auth/restore with the channel
+and account. Restore attempts only the existing official authorization;
+it does not silently open a browser or change accounts. If the grant is expired,
+revoked or incompatible, explicitly log in again. Provider live refresh and
+dynamic-client compatibility still require testing. Logout with the vault
+enabled and correct passphrase deletes that local record; with the vault
+disabled, existing ciphertext is unchanged. Upstream grant revocation remains
+a separate provider action.

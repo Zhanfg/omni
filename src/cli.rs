@@ -5,7 +5,7 @@ use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},process::Command,time:
 fn command(provider:&str)->Result<Command,String>{
     let bin=match provider{"openai"=>"codex","grok"=>"grok",_=>return Err("Unsupported official CLI".into())};
     let mut c=Command::new(bin);
-    for key in ["OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN","XAI_API_KEY","GROK_API_KEY","OMNI_LOCAL_TOKEN","OMNI_OAUTH_ALLOWED_TOOLS","OMNI_MEDIA_MAP"]{c.env_remove(key);}
+    for key in ["OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN","XAI_API_KEY","GROK_API_KEY","OMNI_LOCAL_TOKEN","OMNI_VAULT_PASSPHRASE","OMNI_OAUTH_ALLOWED_TOOLS","OMNI_MEDIA_MAP"]{c.env_remove(key);}
     c.kill_on_drop(true);
     Ok(c)
 }

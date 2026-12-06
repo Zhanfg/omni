@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory() as d:
 import json,sys,os,base64
 assert "OPENAI_API_KEY" not in os.environ
 assert "OMNI_LOCAL_TOKEN" not in os.environ
+assert "OMNI_VAULT_PASSPHRASE" not in os.environ
 def send(x): print(json.dumps(x),flush=True)
 for line in sys.stdin:
     q=json.loads(line); m=q.get("method"); i=q.get("id")
@@ -32,6 +33,7 @@ for line in sys.stdin:
 import json,sys,os
 assert "XAI_API_KEY" not in os.environ
 assert "OMNI_LOCAL_TOKEN" not in os.environ
+assert "OMNI_VAULT_PASSPHRASE" not in os.environ
 if sys.argv[1:]==["login","--device-auth"]:sys.exit(0)
 assert sys.argv[1:]==["--no-auto-update","agent","stdio"]
 for line in sys.stdin:
@@ -48,6 +50,7 @@ for line in sys.stdin:
     grok.chmod(0o700)
     env=dict(os.environ,OMNI_HOME=str(root/"data"),OMNI_LOCAL_TOKEN=token,PATH=str(root)+os.pathsep+os.environ["PATH"],OPENAI_API_KEY="mock-not-real")
     env["XAI_API_KEY"]="mock-not-real"
+    env["OMNI_VAULT_PASSPHRASE"]="mock-passphrase-not-real"
     subprocess.run([binary,"login","grok","--device-auth"],env=env,check=True,timeout=10)
     cli=json.loads(subprocess.check_output([binary,"cli-status","grok"],env=env,timeout=30))
     assert cli["authentication"]=="official_cli_cached_token_accepted" and not cli["generation_verified"]
@@ -58,7 +61,7 @@ if(process.env.OMNI_LOCAL_TOKEN)process.exit(2);
 const sessions=new Set();
 for await(const line of createInterface({input:process.stdin})){
  const q=JSON.parse(line); let r; const key=q.channel+":"+(q.account||"default");
- if(q.op==='begin'){sessions.add(key);r={channel:q.channel,state:'authorized'}}
+ if(q.op==='begin'||q.op==='restore'){sessions.add(key);r={channel:q.channel,state:'authorized'}}
  else if(q.op==='status'){r={channel:q.channel,state:sessions.has(key)?'authorized':'not_authorized'}}
  else if(q.op==='logout'){sessions.delete(key);r={state:'not_authorized'}}
  else if(q.op==='tools'&&sessions.has(key)){r={tools:[{name:'mock_generate',locally_approved:true,inputSchema:{type:'object',properties:{prompt:{type:'string'}},required:['prompt']}}]}}
@@ -108,7 +111,7 @@ for await(const line of createInterface({input:process.stdin})){
             assert json.loads(req("/v1/channels/auth/status","POST",channel))["state"]=="authorized"
             second=dict(channel,account="studio-2")
             assert json.loads(req("/v1/channels/auth/status","POST",second))["state"]=="not_authorized"
-            assert json.loads(req("/v1/channels/auth/begin","POST",second))["state"]=="authorized"
+            assert json.loads(req("/v1/channels/auth/restore","POST",second))["state"]=="authorized"
             assert json.loads(req("/v1/channels/auth/logout","POST",second))["state"]=="not_authorized"
             assert json.loads(req("/v1/channels/auth/status","POST",channel))["state"]=="authorized"
             tools=json.loads(req("/mcp","POST",{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"channel_tools","arguments":channel}}))
